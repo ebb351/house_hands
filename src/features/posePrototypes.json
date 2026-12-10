@@ -1,0 +1,33 @@
+{
+  "format": "gesture-synth-pose-prototypes",
+  "version": 1,
+  "source": "capture-20261209-184139.json",
+  "sourceCreatedAt": "2026-12-09T23:41:39.094Z",
+  "mcpWeight": 0.5,
+  "prototypes": [
+    {"mask":0,"curlDeg":[178.1,214.6,198.8,199.2],"step":"chord-fist","hand":"right","frames":90},
+    {"mask":15,"curlDeg":[50.3,34.4,33.6,43.3],"step":"chord-IMRP","hand":"right","frames":90},
+    {"mask":1,"curlDeg":[43.6,160,155.2,160.8],"step":"chord-I","hand":"right","frames":90},
+    {"mask":3,"curlDeg":[44.2,26.9,142.4,131.6],"step":"chord-IM","hand":"right","frames":90},
+    {"mask":7,"curlDeg":[45.5,25.9,15,104.9],"step":"chord-IMR","hand":"right","frames":90},
+    {"mask":8,"curlDeg":[152.1,189.1,145,28.7],"step":"chord-P","hand":"right","frames":91},
+    {"mask":9,"curlDeg":[46.6,166.1,134.7,28.1],"step":"chord-IP","hand":"right","frames":90},
+    {"mask":4,"curlDeg":[163,150.6,75.8,157.8],"step":"chord-R","hand":"right","frames":89},
+    {"mask":14,"curlDeg":[92.3,44.7,25.7,49.7],"step":"chord-MRP","hand":"right","frames":90},
+    {"mask":5,"curlDeg":[73.2,104,63.4,157.8],"step":"chord-IR","hand":"right","frames":90},
+    {"mask":11,"curlDeg":[50.1,44.1,119.9,37.9],"step":"chord-IMP","hand":"right","frames":90},
+    {"mask":6,"curlDeg":[106,40,21.4,115.4],"step":"chord-MR","hand":"right","frames":90},
+    {"mask":2,"curlDeg":[112.5,30.1,133.7,143.5],"step":"chord-M","hand":"right","frames":90},
+    {"mask":10,"curlDeg":[117.5,28.8,120.8,41.4],"step":"chord-MP","hand":"right","frames":90},
+    {"mask":12,"curlDeg":[145.9,173.8,34.6,35.1],"step":"chord-RP","hand":"right","frames":90},
+    {"mask":13,"curlDeg":[52.9,150.1,32.8,34.7],"step":"chord-IRP","hand":"right","frames":90},
+    {"mask":0,"curlDeg":[195.9,213.5,203.5,207.2],"step":"layer-fist","hand":"left","frames":90},
+    {"mask":0,"curlDeg":[185.4,207.1,200.5,207.8],"step":"layer-T","hand":"left","frames":90},
+    {"mask":1,"curlDeg":[28.8,205.5,196.3,199.7],"step":"layer-I","hand":"left","frames":90},
+    {"mask":2,"curlDeg":[137.5,80.9,180.1,203.5],"step":"layer-M","hand":"left","frames":90},
+    {"mask":4,"curlDeg":[135.3,149.5,52.7,170.8],"step":"layer-R","hand":"left","frames":90},
+    {"mask":8,"curlDeg":[166.6,175.8,155.1,32.9],"step":"layer-P","hand":"left","frames":90},
+    {"mask":15,"curlDeg":[47.4,37.9,35.8,54.6],"step":"layer-open","hand":"left","frames":90},
+    {"mask":3,"curlDeg":[44.3,34.4,130.4,136.7],"step":"layer-TIM","hand":"left","frames":90}
+  ]
+}

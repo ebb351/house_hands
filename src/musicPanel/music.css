@@ -1,0 +1,701 @@
+/* Music page (/music.html): HUD-flavoured, dark, monospace. Phases 5-6 restyle. */
+
+:root {
+  --gs-bg: #0b0b0d;
+  --gs-panel: #121216;
+  --gs-line: #2a2a31;
+  --gs-text: #d8d8dc;
+  --gs-dim: #7a7a84;
+  --gs-accent: #ff4a3d;
+  --gs-queued: #f0b030;
+  --gs-ok: #4fd18b;
+  --gs-family-home: #4fd18b;
+  --gs-family-away: #4a9fff;
+  --gs-family-tension: #f0b030;
+  --gs-family-lift: #d07bff;
+  /* Hand colours, as in the camera view's debug overlay. */
+  --gs-hand-left: #3fd0ff;
+  --gs-hand-right: #ffb03f;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--gs-bg);
+  color: var(--gs-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+}
+
+.gs-music {
+  padding: 10px 14px 24px;
+  /* Layout follows the panel's own width (full page, or one pane of the camera app). */
+  container-type: inline-size;
+}
+
+.gs-dim {
+  color: var(--gs-dim);
+}
+
+/* --- buttons and sliders --- */
+
+.gs-btn {
+  font: inherit;
+  color: var(--gs-text);
+  background: #18181d;
+  border: 1px solid var(--gs-line);
+  border-radius: 3px;
+  padding: 4px 8px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.gs-btn:hover {
+  border-color: #555;
+}
+
+.gs-btn.on {
+  border-color: var(--gs-accent);
+  color: #fff;
+  background: rgba(255, 74, 61, 0.18);
+}
+
+.gs-slider {
+  display: grid;
+  grid-template-columns: 9.5em 1fr 6.5em;
+  align-items: center;
+  gap: 8px;
+  margin: 5px 0;
+}
+
+.gs-slider-label {
+  color: var(--gs-dim);
+}
+
+.gs-slider-value {
+  text-align: right;
+  color: var(--gs-text);
+}
+
+.gs-range {
+  width: 100%;
+  accent-color: var(--gs-accent);
+}
+
+.gs-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0 8px;
+}
+
+.gs-label {
+  color: var(--gs-dim);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin-top: 6px;
+}
+
+.gs-note {
+  font-size: 11px;
+  margin-bottom: 4px;
+}
+
+/* --- transport --- */
+
+.gs-transport {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 12px;
+  border: 1px solid var(--gs-line);
+  background: var(--gs-panel);
+  margin-bottom: 10px;
+}
+
+.gs-transport .gs-slider {
+  grid-template-columns: auto 8em 5.5em;
+  margin: 0;
+}
+
+.gs-brand {
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--gs-accent);
+}
+
+.gs-start {
+  min-width: 6em;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  padding: 6px 12px;
+}
+
+.gs-pos {
+  font-size: 22px;
+  font-weight: 700;
+  min-width: 4.5em;
+  text-align: center;
+}
+
+.gs-steps {
+  display: flex;
+  gap: 3px;
+}
+
+.gs-step {
+  width: 10px;
+  height: 18px;
+  background: #222228;
+  border-radius: 2px;
+}
+
+.gs-step.beat {
+  background: #34343c;
+}
+
+.gs-step.now {
+  background: var(--gs-accent);
+}
+
+/* --- layout --- */
+
+.gs-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  gap: 10px;
+}
+
+.gs-panel {
+  border: 1px solid var(--gs-line);
+  background: var(--gs-panel);
+  padding: 8px 12px 10px;
+}
+
+.gs-panel-title {
+  margin: 0 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--gs-accent);
+}
+
+.gs-right {
+  grid-column: span 2;
+}
+
+@container (max-width: 760px) {
+  .gs-right {
+    grid-column: auto;
+  }
+}
+
+/* --- now playing --- */
+
+.gs-chord {
+  font-size: 46px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: #fff;
+}
+
+.gs-chord.resting {
+  color: var(--gs-dim);
+}
+
+.gs-queued {
+  font-size: 16px;
+  color: var(--gs-dim);
+  margin: 2px 0 8px;
+}
+
+.gs-queued.changes {
+  color: var(--gs-queued);
+}
+
+.gs-kv {
+  margin: 2px 0;
+}
+
+.gs-fill {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 2px 8px;
+  border: 1px solid var(--gs-line);
+  color: var(--gs-dim);
+  letter-spacing: 0.1em;
+}
+
+.gs-fill.on {
+  border-color: var(--gs-queued);
+  color: #111;
+  background: var(--gs-queued);
+}
+
+.gs-fill-name {
+  margin-left: 8px;
+  font-size: 11px;
+  color: var(--gs-dim);
+}
+
+.gs-fill-name.on {
+  color: var(--gs-queued);
+}
+
+/* --- selection --- */
+
+.gs-keys .gs-sel {
+  min-width: 2.6em;
+}
+
+/* --- left hand --- */
+
+.gs-layer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 5.2em;
+}
+
+.gs-layer small {
+  color: var(--gs-dim);
+  font-size: 10px;
+}
+
+.gs-fill-btn {
+  margin-top: 6px;
+  width: 100%;
+  letter-spacing: 0.1em;
+}
+
+.gs-fill-btn.on {
+  border-color: var(--gs-queued);
+  background: rgba(240, 176, 48, 0.25);
+}
+
+/* --- right hand: pose grid --- */
+
+.gs-poses {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr 1fr 0.8fr 0.7fr;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.gs-pose-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.gs-pose-family {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+.fam-home .gs-pose-family {
+  color: var(--gs-family-home);
+}
+.fam-away .gs-pose-family {
+  color: var(--gs-family-away);
+}
+.fam-tension .gs-pose-family {
+  color: var(--gs-family-tension);
+}
+.fam-lift .gs-pose-family {
+  color: var(--gs-family-lift);
+}
+.fam-rest .gs-pose-family {
+  color: var(--gs-dim);
+}
+
+.gs-pose {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  text-align: left;
+  position: relative;
+}
+
+.gs-pose.ladder .gs-pose-fingers {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.gs-pose-fingers {
+  color: var(--gs-dim);
+  letter-spacing: 0.08em;
+}
+
+.gs-pose-chord {
+  color: var(--gs-text);
+  white-space: nowrap;
+}
+
+/* Queued (selected, lands on the next bar line): amber outline. */
+.gs-pose.queued {
+  border-color: var(--gs-queued);
+  box-shadow: inset 0 0 0 1px var(--gs-queued);
+}
+
+/* Sounding now: filled. */
+.gs-pose.sounding {
+  background: var(--gs-accent);
+  border-color: var(--gs-accent);
+}
+
+.gs-pose.sounding .gs-pose-fingers,
+.gs-pose.sounding .gs-pose-chord {
+  color: #fff;
+}
+
+.gs-split {
+  display: grid;
+  grid-template-columns: 1fr 150px;
+  gap: 12px;
+}
+
+/* --- lead pad --- */
+
+.gs-pad {
+  position: relative;
+  height: 150px;
+  border: 1px solid var(--gs-line);
+  background: repeating-linear-gradient(to top, #17171c 0 14px, #141418 14px 15px);
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+  overflow: hidden;
+}
+
+.gs-pad.on {
+  border-color: var(--gs-accent);
+}
+
+.gs-pad-hint {
+  position: absolute;
+  top: 4px;
+  left: 6px;
+  color: var(--gs-dim);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+}
+
+.gs-pad-marker {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--gs-dim);
+  pointer-events: none;
+}
+
+.gs-pad.on .gs-pad-marker {
+  background: var(--gs-accent);
+}
+
+.gs-pad-note {
+  position: absolute;
+  bottom: 4px;
+  right: 6px;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+/* --- mixer --- */
+
+.gs-strip {
+  display: grid;
+  /* name | meter | dB | M | S | trim; bass / chords / lead add their sound chooser on a second row */
+  grid-template-columns: 4.5em 1fr 3.5em 2em 2em 6em;
+  align-items: center;
+  gap: 6px;
+  margin: 3px 0;
+}
+
+.gs-strip.master {
+  grid-template-columns: 4.5em 1fr 3.5em 4.5em;
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--gs-line);
+}
+
+.gs-strip-name {
+  color: var(--gs-dim);
+}
+
+.gs-meter {
+  height: 8px;
+  background: #1d1d22;
+  overflow: hidden;
+}
+
+.gs-meter-fill {
+  height: 100%;
+  width: 0;
+  background: linear-gradient(to right, var(--gs-ok) 0 75%, var(--gs-queued) 75% 92%, var(--gs-accent) 92%);
+  background-size: 100vw 100%;
+}
+
+.gs-meter-db {
+  font-size: 11px;
+  text-align: right;
+  color: var(--gs-dim);
+}
+
+.gs-mute,
+.gs-solo {
+  padding: 1px 0;
+  font-size: 11px;
+}
+
+.gs-mute.on {
+  border-color: var(--gs-accent);
+  background: rgba(255, 74, 61, 0.3);
+}
+
+.gs-solo.on {
+  border-color: var(--gs-queued);
+  background: rgba(240, 176, 48, 0.3);
+  color: #fff;
+}
+
+.gs-trim {
+  width: 100%;
+  accent-color: #777;
+}
+
+.gs-clip {
+  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+  border: 1px solid var(--gs-line);
+  color: var(--gs-dim);
+}
+
+.gs-clip.on {
+  background: var(--gs-accent);
+  color: #fff;
+  border-color: var(--gs-accent);
+}
+
+/* --- legend --- */
+
+.gs-legend-group {
+  margin-bottom: 6px;
+}
+
+.gs-legend-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 2px 0;
+}
+
+kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 0 4px;
+  border: 1px solid #444;
+  border-bottom-width: 2px;
+  border-radius: 3px;
+  text-align: center;
+  font: inherit;
+  font-size: 11px;
+  color: #fff;
+}
+
+.gs-legend-lead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.gs-legend-leadkey {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-size: 11px;
+  color: var(--gs-dim);
+}
+
+/* --- hand ownership (camera app) --- */
+
+.gs-panel-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.gs-owner {
+  margin-left: auto;
+  padding: 1px 7px;
+  border: 1px solid var(--gs-line);
+  border-radius: 3px;
+  color: var(--gs-dim);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+}
+
+.gs-owner[hidden] {
+  display: none;
+}
+
+.gs-left .gs-owner.hand {
+  color: #071015;
+  background: var(--gs-hand-left);
+  border-color: var(--gs-hand-left);
+  font-weight: 700;
+}
+
+.gs-right .gs-owner.hand {
+  color: #150d02;
+  background: var(--gs-hand-right);
+  border-color: var(--gs-hand-right);
+  font-weight: 700;
+}
+
+/* Owned by a hand: shown, moving, but not clickable (the element is inert). */
+.locked {
+  outline: 1px dashed var(--gs-lock, #777);
+  outline-offset: 2px;
+}
+
+.gs-left {
+  --gs-lock: var(--gs-hand-left);
+}
+
+.gs-right {
+  --gs-lock: var(--gs-hand-right);
+}
+
+.gs-slider.locked .gs-range {
+  accent-color: var(--gs-lock);
+}
+
+.gs-poses.locked,
+.gs-pad.locked {
+  outline-offset: 3px;
+}
+
+/* --- keyboard override button --- */
+
+.gs-override {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  color: var(--gs-dim);
+}
+
+.gs-override svg {
+  display: block;
+}
+
+.gs-override-state {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.gs-override.on {
+  color: #111;
+  background: var(--gs-queued);
+  border-color: var(--gs-queued);
+  box-shadow: 0 0 0 2px rgba(240, 176, 48, 0.35);
+}
+
+/* --- narrow panel (about half a laptop screen) --- */
+
+@container (max-width: 760px) {
+  .gs-transport {
+    gap: 8px 12px;
+  }
+
+  .gs-transport .gs-slider {
+    grid-template-columns: auto minmax(5em, 8em) 5em;
+  }
+
+  .gs-chord {
+    font-size: 36px;
+  }
+
+  .gs-poses {
+    gap: 5px;
+  }
+
+  /* Finger pattern above the chord name so long names fit the narrow columns. */
+  .gs-pose {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+    padding: 3px 5px;
+    min-width: 0;
+  }
+
+  .gs-pose-chord {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .gs-split {
+    grid-template-columns: 1fr 120px;
+  }
+
+  .gs-slider {
+    grid-template-columns: 8.5em minmax(0, 1fr) 6em;
+  }
+}
+
+.gs-pose-group,
+.gs-split > *,
+.gs-sliders {
+  min-width: 0;
+}
+
+/* --- phase 6: sound choosers and the settings reset --- */
+
+/* Patch chooser on the bass / chords / lead strips: a plain select styled like the panel's buttons, under the meter. */
+.gs-patch {
+  grid-column: 2 / 4;
+  margin-bottom: 3px;
+  font: inherit;
+  font-size: 12px;
+  min-width: 0;
+  width: 100%;
+  color: var(--gs-text);
+  background: #18181d;
+  border: 1px solid var(--gs-line);
+  border-radius: 3px;
+  padding: 2px 4px;
+  cursor: pointer;
+}
+
+.gs-patch:hover,
+.gs-patch:focus-visible {
+  border-color: #555;
+  outline: none;
+}
+
+/* Reset of the remembered settings: small, in the selection section's title; amber while waiting for the second click. */
+.gs-reset {
+  margin-left: auto;
+  padding: 1px 8px;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--gs-dim);
+}
+
+.gs-reset.armed {
+  color: #111;
+  background: var(--gs-queued);
+  border-color: var(--gs-queued);
+  font-weight: 700;
+}

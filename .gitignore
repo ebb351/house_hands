@@ -1,0 +1,14 @@
+node_modules
+dist
+CLAUDE.md
+.DS_Store
+
+# fetched by scripts/fetch-assets.mjs
+public/mediapipe/
+
+# local test clips
+public/test/
+recordings/
+
+# design / plan documents (kept local)
+OVERVIEW.md
