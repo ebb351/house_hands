@@ -15,9 +15,11 @@
 //   bar line;
 // - the voicing is made (voice-led from the previous one, at the current
 //   voicing height) and the chord rhythm is read from stabPad;
-// - held pads continue or are released, and a held lead note that left the
-//   scale moves to the new scale.
+// - held pads continue or are released.
 // Every other control acts on the step it is read.
+//
+// The riff (lead layer, riff.ts) follows the bar's voicing and context chord;
+// its motif changes per phrase.
 //
 // Fills: triggerFill() is a one-shot. The fill starts on the next step that
 // is generated and ends on a bar line: the end of the current bar, or of the
@@ -38,8 +40,8 @@ import { DEFAULT_MUSIC_CONFIG, type MusicConfig } from './config';
 import { bucket, sanitizeControls, type MusicControls } from './controls';
 import { drumHits, fillMutes, phraseEndVariation, type FillWindow } from './drums';
 import { chordForPose, HOME_POSE, toChordInfo, type PoseChord } from './harmony';
-import { LeadPart, leadNotes } from './lead';
 import { hash01 } from './rng';
+import { riffArticulation, riffDensityZone, RiffPart } from './riff';
 import { asColour, asMood, keyName, MOOD_LABELS, type ChordColour, type Mood } from './theory';
 import { barOf, beatInBar, phrasePosition, stepInBar, stepToBeats, STEPS_PER_BAR } from './time';
 import type { Layer, MusicEvent, SequencerStatus, StepResult } from './types';
@@ -75,7 +77,7 @@ export class Sequencer {
 
   private nextVoice = 1;
   private readonly chords: ChordPart;
-  private readonly lead: LeadPart;
+  private readonly riff: RiffPart;
 
   private lastStep: number | null = null;
   private bar: number | null = null;
@@ -89,7 +91,6 @@ export class Sequencer {
   private playing: PoseChord | null = null;
   private voicing: number[] = [];
   private lastVoicing: number[] | null = null;
-  private leadScale: number[] = [];
   private fill: FillWindow | null = null;
   /** A pending trigger: undefined = none, null = random pick, else the forced FILLS index. */
   private fillRequest: number | null | undefined = undefined;
@@ -103,14 +104,14 @@ export class Sequencer {
     this.config = opts.config ?? DEFAULT_MUSIC_CONFIG;
     const newVoice = (): number => this.nextVoice++;
     this.chords = new ChordPart(newVoice, this.config);
-    this.lead = new LeadPart(newVoice, this.config);
+    this.riff = new RiffPart(newVoice, this.seed, this.config);
   }
 
   /** Back to the freshly constructed state (same seed). Held notes are forgotten: release them first with releaseAll(). */
   reset(): void {
     this.nextVoice = 1;
     this.chords.reset();
-    this.lead.reset();
+    this.riff.reset();
     this.lastStep = null;
     this.bar = null;
     this.contextPose = HOME_POSE;
@@ -118,7 +119,6 @@ export class Sequencer {
     this.playing = null;
     this.voicing = [];
     this.lastVoicing = null;
-    this.leadScale = [];
     this.fill = null;
     this.fillRequest = undefined;
     this.fillCount = 0;
@@ -142,12 +142,12 @@ export class Sequencer {
   }
 
   /**
-   * noteOffs for every held note (pads and lead) at `step`'s grid time, for
+   * noteOffs for every held note (pads and the riff) at `step`'s grid time, for
    * stopping the transport. The sequencer keeps running state otherwise.
    */
   releaseAll(step: number, swing = 0): MusicEvent[] {
     const out: MusicEvent[] = [...this.chords.releaseAll(step, swing)];
-    out.push(...this.lead.release(step, stepToBeats(step, swing, 0, this.config.time.maxSwing), false));
+    out.push(...this.riff.release(step, stepToBeats(step, swing, 0, this.config.time.maxSwing)));
     return out;
   }
 
@@ -170,7 +170,6 @@ export class Sequencer {
     // --- bar line ---
     if (bar !== this.bar) {
       this.bar = bar;
-      const scaleChanged = this.context === null || c.key !== this.key || asMood(c.mood) !== this.mood;
       this.key = c.key;
       this.mood = asMood(c.mood);
       this.colour = asColour(c.colour);
@@ -183,7 +182,6 @@ export class Sequencer {
       } else {
         this.voicing = [];
       }
-      if (scaleChanged) this.leadScale = leadNotes(this.key, this.mood, this.config);
       const rhythm = bucket(c.stabPad, CHORD_RHYTHMS.length);
       events.push(...this.chords.beginBar(step, bar, this.playing ? this.voicing : null, rhythm, c.swing));
     }
@@ -230,9 +228,19 @@ export class Sequencer {
     }
     events.push(...this.chords.stepEvents(step, c.swing));
 
-    // --- lead ---
+    // --- lead: the riff, over this bar's voicing (while the chords rest, the one they would have now) ---
     events.push(
-      ...this.lead.step({ step, swing: c.swing, on: c.leadOn, height: c.leadHeight, notes: this.leadScale, chordPcs: context.chord.tones.map((t) => t.pc) }),
+      ...this.riff.step({
+        step,
+        swing: c.swing,
+        on: c.leadOn,
+        density: riffDensityZone(c.riffDensity),
+        articulation: riffArticulation(c.stabPad, c.riffFollowsRoll, this.config),
+        key: this.key,
+        mood: this.mood,
+        chordPcs: context.chord.tones.map((t) => t.pc),
+        voicing: () => (this.voicing.length > 0 ? this.voicing : this.voice(context, c.voicingHeight)),
+      }),
     );
 
     events.sort((a, b) => a.time - b.time || order(a) - order(b));
@@ -247,7 +255,7 @@ export class Sequencer {
       shaker: c.layers.shaker,
       bass: c.layers.bass,
       chords: this.playing !== null,
-      lead: this.lead.note !== null,
+      lead: this.riff.active,
     };
     const fillActive = this.fill !== null && step >= this.fill.start && step < this.fill.end;
     const status: SequencerStatus = {
@@ -268,7 +276,8 @@ export class Sequencer {
       queued: queuedPose ? toChordInfo(queuedPose) : null,
       layers,
       voicing: [...this.voicing],
-      leadNote: this.lead.note,
+      leadNote: this.riff.note,
+      riffMotif: this.riff.motif.name,
       fillActive,
       fillName: fillActive && this.fill ? this.fill.pattern.name : null,
       variant,

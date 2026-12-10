@@ -5,12 +5,8 @@
 import { bindingForCode, isTextEntry, type KeyAction } from './model';
 
 export interface KeyboardHandlers {
-  /** A bound key went down (once per press). */
+  /** A bound key went down (once per press: every binding is a toggle or a one-shot, nothing is held). */
   down(action: KeyAction): void;
-  /** A bound key came up. */
-  up(action: KeyAction): void;
-  /** The window lost focus: release anything held. */
-  blur(): void;
 }
 
 export interface KeyboardOptions {
@@ -36,13 +32,10 @@ export function installKeyboard(target: Window, h: KeyboardHandlers, opts: Keybo
     if (!b) return;
     // Space on a focused button would click it on keyup.
     if (e.code === 'Space' && !isTextEntry(e.target as HTMLElement | null)) e.preventDefault();
-    if (!held.delete(e.code)) return;
-    h.up(b.action);
+    held.delete(e.code);
   };
-  const onBlur = (): void => {
-    held.clear();
-    h.blur();
-  };
+  // Keys released while the window is not focused never send keyup.
+  const onBlur = (): void => held.clear();
   target.addEventListener('keydown', onDown);
   target.addEventListener('keyup', onUp);
   target.addEventListener('blur', onBlur);

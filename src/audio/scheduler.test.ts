@@ -179,11 +179,11 @@ describe('StepScheduler', () => {
     expect(h.sched.health.droppedEvents).toBe(0);
   });
 
-  it('stop releases every held pad and lead voice and calls stopAll', () => {
-    const h = harness({ stabPad: 1, leadOn: true, leadHeight: 0.4 });
+  it('stop releases every held pad and riff voice and calls stopAll', () => {
+    const h = harness({ stabPad: 1, leadOn: true, riffDensity: 0.2 });
     h.sched.start(0);
     h.runUntil(3);
-    h.controls.leadHeight = 0.8;
+    h.controls.riffDensity = 0.8;
     h.runUntil(4.2);
     expect(heldAfter(h.log).size).toBeGreaterThan(1);
     const stopAt = h.sched.stop(h.clock.now);
@@ -224,13 +224,12 @@ describe('StepScheduler', () => {
     expect(heldAfter(h.log).size).toBe(0);
   });
 
-  it('delivers lead legato hand-overs in order, and a mono router turns them into glides', () => {
-    const h = harness({ leadOn: true, leadHeight: 0.15 });
+  it('delivers riff legato hand-overs in order, and a mono router turns them into glides', () => {
+    // Long riff notes (stab <-> pad at the pad end) overlap the next note: legato hand-overs.
+    const h = harness({ leadOn: true, stabPad: 1, riffDensity: 0.2 });
     h.sched.start(0);
     h.runUntil(1);
-    h.controls.leadHeight = 0.85;
-    h.runUntil(2);
-    h.controls.leadHeight = 0.5;
+    h.controls.riffDensity = 0.9;
     h.runUntil(3);
     h.controls.leadOn = false;
     h.runUntil(3.5);
@@ -250,7 +249,8 @@ describe('StepScheduler', () => {
     const actions: MonoAction['type'][] = lead.map((d) => (d.kind === 'noteOn' ? router.noteOn(d.event as NoteOnEvent, d.t) : router.noteOff(d.event as NoteOffEvent, d.t)).type).filter((t) => t !== 'none');
     expect(actions[0]).toBe('attack');
     expect(actions[actions.length - 1]).toBe('release');
-    expect(actions.filter((a) => a === 'attack')).toHaveLength(1);
+    const freshOns = lead.filter((d) => d.kind === 'noteOn' && !(d.event as NoteOnEvent).legato);
+    expect(actions.filter((a) => a === 'attack')).toHaveLength(freshOns.length);
     expect(actions.filter((a) => a === 'glide').length).toBe(legatoOns.length);
     expect(router.sounding).toBeNull();
   });

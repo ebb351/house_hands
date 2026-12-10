@@ -360,58 +360,57 @@ body {
   gap: 12px;
 }
 
-/* --- lead pad --- */
+/* --- riff: on / off, density, follows roll --- */
 
-.gs-pad {
-  position: relative;
-  height: 150px;
-  border: 1px solid var(--gs-line);
-  background: repeating-linear-gradient(to top, #17171c 0 14px, #141418 14px 15px);
-  cursor: ns-resize;
-  touch-action: none;
-  user-select: none;
-  overflow: hidden;
+.gs-riff {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
-.gs-pad.on {
-  border-color: var(--gs-accent);
-}
-
-.gs-pad-hint {
-  position: absolute;
-  top: 4px;
-  left: 6px;
-  color: var(--gs-dim);
-  font-size: 10px;
+.gs-riff-on {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   letter-spacing: 0.1em;
 }
 
-.gs-pad-marker {
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: var(--gs-dim);
-  pointer-events: none;
+.gs-riff-on small,
+.gs-riff-zone small {
+  color: var(--gs-dim);
+  font-size: 10px;
+  letter-spacing: normal;
 }
 
-.gs-pad.on .gs-pad-marker {
-  background: var(--gs-accent);
+.gs-riff-density {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
 }
 
-.gs-pad-note {
-  position: absolute;
-  bottom: 4px;
-  right: 6px;
-  font-size: 18px;
-  font-weight: 700;
+.gs-riff-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-left: 0;
+  padding-right: 0;
+  font-size: 11px;
+}
+
+.gs-riff-follows {
+  font-size: 11px;
+}
+
+.gs-riff-now {
+  font-size: 11px;
+  color: var(--gs-dim);
 }
 
 /* --- mixer --- */
 
 .gs-strip {
   display: grid;
-  /* name | meter | dB | M | S | trim; bass / chords / lead add their sound chooser on a second row */
+  /* name | meter | dB | M | S | trim; bass / chords / lead (riff) add their sound chooser on a second row */
   grid-template-columns: 4.5em 1fr 3.5em 2em 2em 6em;
   align-items: center;
   gap: 6px;
@@ -510,21 +509,6 @@ kbd {
   color: #fff;
 }
 
-.gs-legend-lead {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.gs-legend-leadkey {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  font-size: 11px;
-  color: var(--gs-dim);
-}
-
 /* --- hand ownership (camera app) --- */
 
 .gs-panel-title {
@@ -580,7 +564,7 @@ kbd {
 }
 
 .gs-poses.locked,
-.gs-pad.locked {
+.gs-riff-density.locked {
   outline-offset: 3px;
 }
 

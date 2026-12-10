@@ -19,7 +19,7 @@ function busy(seed: number) {
     c.variant = Math.min(1, Math.max(0, c.variant + (rng() - 0.5) * 0.1));
     c.stabPad = Math.min(1, Math.max(0, c.stabPad + (rng() - 0.5) * 0.1));
     c.voicingHeight = Math.min(1, Math.max(0, c.voicingHeight + (rng() - 0.5) * 0.1));
-    c.leadHeight = Math.min(1, Math.max(0, c.leadHeight + (rng() - 0.5) * 0.15));
+    c.riffDensity = Math.min(1, Math.max(0, c.riffDensity + (rng() - 0.5) * 0.15));
     if (rng() < 0.05) c.leadOn = !c.leadOn;
     if (rng() < 0.03) c.layers = { bass: rng() < 0.7, hats: rng() < 0.7, clap: rng() < 0.7, perc: rng() < 0.5, shaker: rng() < 0.5 };
     if (rng() < 0.01) seq.triggerFill();
@@ -159,7 +159,7 @@ describe('Sequencer', () => {
     expect(open.size).toBeGreaterThan(0);
     track(seq.releaseAll(s, c.swing));
     expect(open.size).toBe(0);
-    // Lead legato hand-overs: a legato noteOff is always followed by a legato noteOn at the same time.
+    // Riff legato hand-overs: a legato noteOff is always followed by a legato noteOn at the same time.
     const lead = allEvents(run(16 * 30, busy(8), { leadOn: true })).filter((e) => e.layer === 'lead');
     for (let i = 0; i < lead.length; i++) {
       const e = lead[i]!;

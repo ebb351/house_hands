@@ -9,7 +9,8 @@
 // are read from the feature frame and the engine's controls each frame.
 
 import type { FeatureFrame, Slot } from '../features/types';
-import { BOOL_FEATURES, NUM_FEATURES } from '../mapping/features';
+import { zoneValue } from '../mapping/curves';
+import { NUM_FEATURES } from '../mapping/features';
 import type { MappingTable } from '../mapping/table';
 import {
   editRow,
@@ -243,7 +244,8 @@ export class TuningDrawer {
         u.deadZone.style.width = pctStyle(scalePos(e.deadZone.centre + e.deadZone.halfWidth, lim) - za);
       }
       // What each end of the range gives (zones: the first and last zone).
-      const [o0, o1] = u.row.kind === 'zones' ? [0.125, 0.875] : e.out;
+      const base = this.deps.base.find((r) => r.target === t);
+      const [o0, o1] = base?.kind === 'zones' ? [zoneValue(base.curve, 0), zoneValue(base.curve, base.curve.zones - 1)] : e.out;
       setText(u.lowOut, formatControl(t, e.invert ? o1 : o0));
       setText(u.highOut, formatControl(t, e.invert ? o0 : o1));
       u.lowOut.style.left = pctStyle(a);
@@ -275,10 +277,7 @@ export class TuningDrawer {
       const raw = NUM_FEATURES[u.row.feature](h);
       u.marker.hidden = false;
       u.marker.style.left = pctStyle(scalePos(raw, u.row.limits));
-      const row = this.deps.base.find((r) => r.target === u.row.target);
-      const cond = row?.onlyWhile;
-      const held = cond && BOOL_FEATURES[cond.feature](h) !== cond.is ? '  (held)' : '';
-      setText(u.live, `hand ${formatFeature(u.row.feature, raw)} → ${out}${held}`);
+      setText(u.live, `hand ${formatFeature(u.row.feature, raw)} → ${out}`);
       setFlag(u.live, 'absent', false);
     }
   }

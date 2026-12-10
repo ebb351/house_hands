@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BASS_VARIANTS, CHORD_RHYTHMS, DRUM_VARIANTS, FILLS, PHRASE_END_VARIATIONS, type StepPattern } from './patterns';
+import { BASS_VARIANTS, CHORD_RHYTHMS, DRUM_VARIANTS, FILLS, PHRASE_END_VARIATIONS, RIFF_ARTICULATIONS, RIFF_MOTIFS, type StepPattern } from './patterns';
+import { DEFAULT_MUSIC_CONFIG } from './config';
 import { DRUM_LAYERS } from './types';
 
 function checkStepPattern(p: StepPattern, where: string): void {
@@ -98,6 +99,59 @@ describe('pattern data', () => {
     expect(at(f.hits.perc!.vel)).toEqual([9, 11, 13, 15]);
     expect(f.hits.perc!.sound).toBe('.........2.2.1.1');
     expect(f.mute).toEqual({ clap: 0, perc: 0, hatClosed: 12, hatOpen: 12 });
+  });
+
+  it('riff motifs are well formed: two 16-step bars, aligned strings, rungs 0..7, unique names', () => {
+    expect(RIFF_MOTIFS.length).toBeGreaterThanOrEqual(4);
+    expect(new Set(RIFF_MOTIFS.map((m) => m.name)).size).toBe(RIFF_MOTIFS.length);
+    for (const m of RIFF_MOTIFS) {
+      for (let b = 0; b < 2; b++) {
+        const where = `${m.name} bar ${b + 1}`;
+        expect(m.notes[b], where).toMatch(/^[.0-7]{16}$/);
+        expect(m.vel[b], where).toMatch(/^[.1-9]{16}$/);
+        expect(m.min[b], where).toMatch(/^[.0-2]{16}$/);
+        for (let i = 0; i < 16; i++) {
+          const note = m.notes[b]![i] !== '.';
+          expect(m.vel[b]![i] !== '.', `${where} step ${i}`).toBe(note);
+          expect(m.min[b]![i] !== '.', `${where} step ${i}`).toBe(note);
+        }
+      }
+    }
+  });
+
+  it('riff motifs: sparse is a few 8ths, busy adds 16ths, and nothing is a mechanical run', () => {
+    for (const m of RIFF_MOTIFS) {
+      for (let b = 0; b < 2; b++) {
+        const where = `${m.name} bar ${b + 1}`;
+        const steps = (level: number): number[] => [...m.min[b]!].flatMap((c, i) => (c !== '.' && Number(c) <= level ? [i] : []));
+        const [sparse, medium, busy] = [steps(0), steps(1), steps(2)];
+        // Sparse leaves space: 2..4 notes a bar.
+        expect(sparse.length, where).toBeGreaterThanOrEqual(2);
+        expect(sparse.length, where).toBeLessThanOrEqual(4);
+        // Sparse and medium stay on the 8th grid; busy adds 16ths.
+        for (const s of medium) expect(s % 2, `${where} step ${s}`).toBe(0);
+        expect(medium.length, where).toBeGreaterThan(sparse.length);
+        expect(busy.some((s) => s % 2 === 1), where).toBe(true);
+        // Busy is never every 16th, and never a straight climb.
+        expect(busy.length, where).toBeLessThanOrEqual(12);
+        const rungs = busy.map((s) => Number(m.notes[b]![s]));
+        expect(rungs.every((r, i) => i === 0 || r > rungs[i - 1]!), where).toBe(false);
+      }
+      // The two bars are an answer, not a copy.
+      expect(m.notes[0], m.name).not.toBe(m.notes[1]);
+    }
+  });
+
+  it('riff articulations go from short to long (stab to pad), the pad end thinning the density', () => {
+    expect(RIFF_ARTICULATIONS.length).toBe(CHORD_RHYTHMS.length);
+    for (let i = 1; i < RIFF_ARTICULATIONS.length; i++) {
+      expect(RIFF_ARTICULATIONS[i]!.gate).toBeGreaterThan(RIFF_ARTICULATIONS[i - 1]!.gate);
+      expect(RIFF_ARTICULATIONS[i]!.thin).toBeGreaterThanOrEqual(RIFF_ARTICULATIONS[i - 1]!.thin);
+    }
+    expect(RIFF_ARTICULATIONS[0]!.thin).toBe(0);
+    expect(RIFF_ARTICULATIONS[RIFF_ARTICULATIONS.length - 1]!.thin).toBeGreaterThan(0);
+    const fixed = RIFF_ARTICULATIONS.find((a) => a.name === DEFAULT_MUSIC_CONFIG.riff.fixedArticulation);
+    expect(fixed).toMatchObject({ thin: 0 });
   });
 
   it('phrase-end variations stay on the last beat', () => {

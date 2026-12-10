@@ -5,7 +5,7 @@
 export { Mapper, restControls, restPatch } from './mapper';
 export type { MapperOptions } from './mapper';
 export { DEFAULT_TABLE, mappedTargets, ownedTargets } from './table';
-export type { Condition, MappingRow, MappingTable } from './table';
+export type { MappingRow, MappingTable } from './table';
 export { DEFAULT_MAPPING_CONFIG } from './config';
 export type { HandDecay, MappingConfig } from './config';
 export { ALL_TARGETS, CONTROL_TARGETS } from './types';

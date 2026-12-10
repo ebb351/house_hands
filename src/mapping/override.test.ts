@@ -1,5 +1,5 @@
 // Keyboard override (OVERVIEW section 8): on = the mapper writes nothing and
-// owns nothing, values are kept, a hand-held lead is released, pending decays
+// owns nothing, values are kept, a thumb-started riff stops, pending decays
 // are cancelled. Off = hands in frame take over at once.
 
 import { describe, expect, it } from 'vitest';
@@ -30,7 +30,7 @@ function rig() {
 }
 
 describe('keyboard override', () => {
-  it('on: no writes, no ownership, values kept, the hand-held lead released', () => {
+  it('on: no writes, no ownership, values kept, the thumb-started riff stopped', () => {
     const r = rig();
     r.tick({ fingers: 'TIM', roll: 30 }, { fingers: 'TIM', y: 0.3 }, false);
     const before = structuredClone(r.engine.controls);

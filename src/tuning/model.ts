@@ -8,6 +8,7 @@ import type { FeatureLimits } from '../mapping/tableOverrides';
 import type { NumFeature } from '../mapping/features';
 import type { NumberTarget } from '../mapping/types';
 import { DRUM_VARIANTS } from '../music/patterns';
+import { RIFF_DENSITY_LABELS, riffDensityZone } from '../music/riff';
 
 /** Position 0..1 of `v` on a scale running from limits.min to limits.max (clamped: an out-of-scale hand pins to the end). */
 export function scalePos(v: number, limits: Pick<FeatureLimits, 'min' | 'max'>): number {
@@ -44,6 +45,8 @@ export function formatControl(target: NumberTarget, v: number): string {
       const i = Math.min(DRUM_VARIANTS.length - 1, Math.max(0, Math.floor(v * DRUM_VARIANTS.length)));
       return DRUM_VARIANTS[i]?.name ?? v.toFixed(2);
     }
+    case 'riffDensity':
+      return RIFF_DENSITY_LABELS[riffDensityZone(v)] ?? v.toFixed(2);
     case 'grooveFilter':
       return Math.abs(v) < DEFAULT_AUDIO_CONFIG.djFilter.deadZone ? 'off' : `${v < 0 ? 'LP' : 'HP'} ${Math.round(Math.abs(v) * 100)}%`;
     default:

@@ -8,7 +8,7 @@ import type { ControlsPatch } from '../audio/controls';
 import type { MixerState } from '../audio/mixer';
 import { PITCHED_KINDS, type PatchSelection, type VoiceKind } from '../audio/patches';
 import type { MusicControls } from '../music/controls';
-import { defaultSettings, mixerOf, parseSettings, serialiseSettings, SETTINGS_STORAGE_KEY, settingsOf, type Settings } from './settings';
+import { defaultSettings, mixerOf, readSettings, serialiseSettings, SETTINGS_STORAGE_KEY, settingsOf, type Settings } from './settings';
 
 export const SETTINGS_STORE_CONFIG = {
   /** A change is written once nothing else has changed for this long (a slider drag writes once, at the end), ms. */
@@ -49,7 +49,11 @@ export class SettingsStore {
     this.written = serialiseSettings(this.snapshot());
   }
 
-  /** Read the stored settings (defaults when there are none or they are unreadable) and apply them to the engine. */
+  /**
+   * Read the stored settings (defaults when there are none or they are
+   * unreadable) and apply them to the engine. An entry of an older version is
+   * migrated and written back at once, so the migration happens only once.
+   */
   load(): Settings {
     let stored: string | null = null;
     try {
@@ -57,10 +61,11 @@ export class SettingsStore {
     } catch {
       stored = null;
     }
-    const s = parseSettings(stored);
+    const { settings: s, migrated } = readSettings(stored);
     this.apply(s);
     this.written = serialiseSettings(this.snapshot());
     this.pending = null;
+    if (migrated) this.write(this.written);
     return s;
   }
 

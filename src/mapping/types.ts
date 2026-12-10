@@ -9,7 +9,7 @@ export const LAYER_NAMES: readonly LayerName[] = ['bass', 'hats', 'clap', 'perc'
 
 /** A MusicControls field a gesture can drive; layers are addressed one by one. */
 export type LayerTarget = `layers.${LayerName}`;
-export type NumberTarget = 'intensity' | 'variant' | 'grooveFilter' | 'pose' | 'voicingHeight' | 'chordCutoff' | 'stabPad' | 'send' | 'leadHeight';
+export type NumberTarget = 'intensity' | 'variant' | 'grooveFilter' | 'pose' | 'voicingHeight' | 'chordCutoff' | 'stabPad' | 'send' | 'riffDensity';
 export type BoolTarget = LayerTarget | 'leadOn';
 export type ControlTarget = NumberTarget | BoolTarget;
 /** Everything a hand can own: the controls plus the one-shot fill. */
@@ -24,7 +24,7 @@ export const NUMBER_TARGETS: readonly NumberTarget[] = [
   'chordCutoff',
   'stabPad',
   'send',
-  'leadHeight',
+  'riffDensity',
 ];
 export const BOOL_TARGETS: readonly BoolTarget[] = [...LAYER_NAMES.map((l): LayerTarget => `layers.${l}`), 'leadOn'];
 export const CONTROL_TARGETS: readonly ControlTarget[] = [...BOOL_TARGETS, ...NUMBER_TARGETS];

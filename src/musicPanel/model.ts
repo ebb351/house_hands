@@ -1,13 +1,13 @@
 // Pure model of the music page: key bindings and what they do to the
-// controls, the chord-pose grid, the lead pad / lead keys. No DOM here.
+// controls (including the riff's on / off and density), the chord-pose grid.
+// No DOM here.
 
 import { mergeControls, type ControlsPatch } from '../audio/controls';
 import type { GrooveLayers, MusicControls } from '../music/controls';
 import { poseFamily } from '../music/chordTable';
 import { queuedChord } from '../music/harmony';
-import { heightToIndex, leadNotes } from '../music/lead';
+import { RIFF_DENSITY_LABELS, riffDensityValue } from '../music/riff';
 import { VARIANT_COUNT } from '../music/sequencer';
-import { asMood, midiName, usesFlats } from '../music/theory';
 import type { ChordFamily } from '../music/types';
 import type { Target } from '../mapping/types';
 
@@ -24,28 +24,26 @@ export type KeyAction =
   | { type: 'variantNext' }
   | { type: 'poseBit'; bit: number }
   | { type: 'rest' }
-  | { type: 'lead'; slot: number };
+  | { type: 'riff' }
+  | { type: 'riffDensity'; zone: number };
 
 export interface KeyBinding {
   /** KeyboardEvent.code (physical key, layout independent). */
   code: string;
   /** What is printed on the key (US layout). */
   label: string;
-  group: 'transport' | 'left' | 'right' | 'lead';
+  group: 'transport' | 'left' | 'right' | 'riff';
   help: string;
   action: KeyAction;
 }
-
-/** Number of lead keys (the number row 1..0). */
-export const LEAD_KEYS = 10;
-
-const LEAD_CODES = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0'];
 
 /**
  * The keyboard mirrors the two hands: the left hand rests on A S D F (pinky
  * to index, like the left hand's fingers: shaker, perc, clap, hats) with the
  * thumb on V (bass); the right hand rests on J K L ; (index to pinky = the
- * chord-pose fingers). The number row plays the lead, low to high.
+ * chord-pose fingers) with the thumb on N (riff on / off, like the right
+ * thumb). The riff's density, which the hand sets by its height, is on 1 2 3
+ * (sparse, medium, busy).
  */
 export const KEY_BINDINGS: readonly KeyBinding[] = [
   { code: 'Space', label: 'Space', group: 'transport', help: 'start / stop', action: { type: 'transport' } },
@@ -63,12 +61,13 @@ export const KEY_BINDINGS: readonly KeyBinding[] = [
   { code: 'KeyL', label: 'L', group: 'right', help: 'ring finger', action: { type: 'poseBit', bit: 2 } },
   { code: 'Semicolon', label: ';', group: 'right', help: 'pinky', action: { type: 'poseBit', bit: 3 } },
   { code: 'KeyH', label: 'H', group: 'right', help: 'rest (fist)', action: { type: 'rest' } },
-  ...LEAD_CODES.map<KeyBinding>((code, slot) => ({
-    code,
-    label: code.slice(5),
-    group: 'lead',
-    help: slot === 0 ? 'lead, lowest' : slot === LEAD_KEYS - 1 ? 'lead, highest' : 'lead',
-    action: { type: 'lead', slot },
+  { code: 'KeyN', label: 'N', group: 'riff', help: 'riff on / off (thumb)', action: { type: 'riff' } },
+  ...RIFF_DENSITY_LABELS.map<KeyBinding>((label, zone) => ({
+    code: `Digit${zone + 1}`,
+    label: String(zone + 1),
+    group: 'riff',
+    help: label,
+    action: { type: 'riffDensity', zone },
   })),
 ];
 
@@ -76,11 +75,6 @@ const BY_CODE = new Map(KEY_BINDINGS.map((b) => [b.code, b]));
 
 export function bindingForCode(code: string): KeyBinding | null {
   return BY_CODE.get(code) ?? null;
-}
-
-/** Height 0..1 of a lead key: the middle of its slice. */
-export function leadSlotHeight(slot: number, count = LEAD_KEYS): number {
-  return (Math.min(count - 1, Math.max(0, slot)) + 0.5) / count;
 }
 
 /** Index of the variant bucket for a continuous 0..1 variant value. */
@@ -96,7 +90,7 @@ export function variantValue(i: number): number {
 
 /**
  * The control change for a key-down action that changes controls directly
- * (layers, intensity, variant, pose). Transport, fill and lead keys are
+ * (layers, intensity, variant, pose, riff). Transport and fill keys are
  * handled by the caller (they are not plain control edits); null for those.
  */
 export function controlsForAction(c: MusicControls, a: KeyAction): ControlsPatch | null {
@@ -111,6 +105,10 @@ export function controlsForAction(c: MusicControls, a: KeyAction): ControlsPatch
       return { pose: c.pose ^ (1 << a.bit) };
     case 'rest':
       return { pose: 0 };
+    case 'riff':
+      return { leadOn: !c.leadOn };
+    case 'riffDensity':
+      return { riffDensity: riffDensityValue(a.zone) };
     default:
       return null;
   }
@@ -132,8 +130,10 @@ export function actionTargets(a: KeyAction): readonly Target[] {
     case 'poseBit':
     case 'rest':
       return ['pose'];
-    case 'lead':
-      return ['leadOn', 'leadHeight'];
+    case 'riff':
+      return ['leadOn'];
+    case 'riffDensity':
+      return ['riffDensity'];
   }
 }
 
@@ -161,70 +161,6 @@ export function isTextEntry(target: { tagName?: string; type?: string; isContent
   if (tag !== 'INPUT') return false;
   const t = (target.type ?? 'text').toLowerCase();
   return !['range', 'checkbox', 'radio', 'button', 'submit', 'reset'].includes(t);
-}
-
-/**
- * The lead is played by two sources (held number keys, the mouse pad). The
- * most recently pressed one sets the height; the lead is on while any is held.
- */
-export class LeadInput {
-  /** Held sources, most recent last: key slots as 'k0'..'k9', the pad as 'pad'. */
-  private held: { id: string; height: number }[] = [];
-
-  press(id: string, height: number): ControlsPatch {
-    this.held = this.held.filter((h) => h.id !== id);
-    this.held.push({ id, height });
-    return this.state();
-  }
-
-  /** Move a held source (the mouse dragging on the pad). */
-  move(id: string, height: number): ControlsPatch | null {
-    const h = this.held.find((x) => x.id === id);
-    if (!h) return null;
-    h.height = height;
-    return this.state();
-  }
-
-  release(id: string): ControlsPatch | null {
-    const before = this.held.length;
-    this.held = this.held.filter((h) => h.id !== id);
-    return this.held.length === before ? null : this.state();
-  }
-
-  releaseAll(): ControlsPatch {
-    this.held = [];
-    return this.state();
-  }
-
-  get active(): boolean {
-    return this.held.length > 0;
-  }
-
-  private state(): ControlsPatch {
-    const top = this.held[this.held.length - 1];
-    return top ? { leadOn: true, leadHeight: top.height } : { leadOn: false };
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Lead pad
-
-/** Vertical position in a box -> lead height (top = 1, bottom = 0), clamped. */
-export function padHeight(clientY: number, top: number, height: number): number {
-  if (height <= 0) return 0.5;
-  return Math.min(1, Math.max(0, 1 - (clientY - top) / height));
-}
-
-/**
- * The lead note a height selects in the controls' key and mood (before the
- * core's strong-beat snap to a chord tone), with its name.
- */
-export function leadNoteForHeight(c: Pick<MusicControls, 'key' | 'mood'>, height: number): { note: number; name: string } | null {
-  const mood = asMood(c.mood);
-  const notes = leadNotes(c.key, mood);
-  if (notes.length === 0) return null;
-  const note = notes[heightToIndex(height, notes.length, null, 0)] as number;
-  return { note, name: midiName(note, usesFlats(c.key, mood)) };
 }
 
 // ---------------------------------------------------------------------------

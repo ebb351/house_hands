@@ -7,8 +7,8 @@ import type { Slot } from '../features/types';
 import type { HandStatus } from '../mapping/types';
 import { bucket, type MusicControls } from '../music/controls';
 import { queuedChord } from '../music/harmony';
-import { heightToIndex, leadNotes } from '../music/lead';
 import { CHORD_RHYTHMS, DRUM_VARIANTS } from '../music/patterns';
+import { RIFF_DENSITY_LABELS, riffDensityZone } from '../music/riff';
 import { VARIANT_COUNT } from '../music/sequencer';
 import { asMood, keyName, midiName, MOOD_LABELS, usesFlats } from '../music/theory';
 import type { SequencerStatus } from '../music/types';
@@ -43,14 +43,12 @@ export function layerLetters(c: Pick<MusicControls, 'layers'>): string {
   return ['K', l.bass && 'B', l.hats && 'H', l.clap && 'C', l.perc && 'P', l.shaker && 'S'].filter(Boolean).join(' ');
 }
 
-function leadLabel(c: MusicControls, status: SequencerStatus | null): string {
-  const mood = asMood(c.mood);
-  const flats = usesFlats(c.key, mood);
-  if (status) return status.leadNote !== null ? midiName(status.leadNote, flats) : c.leadOn ? '…' : 'off';
+/** The riff while it plays: its density, plus the note it played last this bar (while running); 'off' otherwise. */
+function riffLabel(c: MusicControls, status: SequencerStatus | null): string {
   if (!c.leadOn) return 'off';
-  const notes = leadNotes(c.key, mood);
-  const n = notes[heightToIndex(c.leadHeight, notes.length, null, 0)];
-  return n === undefined ? 'off' : midiName(n, flats);
+  const density = RIFF_DENSITY_LABELS[riffDensityZone(c.riffDensity)] ?? '';
+  const note = status && status.leadNote !== null ? ` ${midiName(status.leadNote, usesFlats(status.key, asMood(status.mood)))}` : '';
+  return `${density}${note}`;
 }
 
 /** Sounding chord, then the queued one when it differs: "Fm9 ▸ B♭m9". */
@@ -78,7 +76,7 @@ export function formatHandReadout(slot: Slot, hand: HandStatus | null, c: MusicC
           `CUTOFF  ${formatHz(chordCutoffHz(c.chordCutoff, DEFAULT_AUDIO_CONFIG.chordCutoff))}`,
           `RHYTHM  ${CHORD_RHYTHMS[bucket(c.stabPad, CHORD_RHYTHMS.length)]?.name ?? ''}`,
           `SEND    ${pct(c.send)}`,
-          `LEAD    ${leadLabel(c, status)}`,
+          `RIFF    ${riffLabel(c, status)}`,
         ];
   return { slot, title: `${slot === 'left' ? 'LEFT ' : 'RIGHT'}  ${state}`, state, lines, dim: state === '—' };
 }
@@ -162,7 +160,10 @@ export function hudReadout(slot: Slot, hand: HandStatus | null, c: MusicControls
       ],
     };
   }
-  const leadOn = c.leadOn || (status?.leadNote ?? null) !== null;
+  // The riff row is the density the hand's height sets (on the gauge too) while the thumb is out; no note: the
+  // value column has 9 characters next to a gauge, and the riff picks its own notes.
+  const zones = RIFF_DENSITY_LABELS.length;
+  const density = riffDensityZone(c.riffDensity);
   return {
     slot,
     hand: 'R',
@@ -175,7 +176,7 @@ export function hudReadout(slot: Slot, hand: HandStatus | null, c: MusicControls
       { label: 'CUTOFF', value: formatHz(chordCutoffHz(c.chordCutoff, DEFAULT_AUDIO_CONFIG.chordCutoff)).toUpperCase(), gauge: { value: unit(c.chordCutoff) } },
       { label: 'RHYTHM', value: (CHORD_RHYTHMS[bucket(c.stabPad, CHORD_RHYTHMS.length)]?.name ?? '').toUpperCase(), gauge: { value: unit(c.stabPad) } },
       { label: 'SEND', value: pct(c.send), gauge: { value: unit(c.send) } },
-      { label: 'LEAD', value: leadLabel(c, status).toUpperCase(), lit: leadOn },
+      { label: 'RIFF', value: c.leadOn ? (RIFF_DENSITY_LABELS[density] ?? '').toUpperCase() : 'OFF', gauge: { value: (density + 0.5) / zones, cells: zones }, lit: c.leadOn },
     ],
   };
 }
@@ -190,8 +191,8 @@ export interface FingerTag {
  * What each fingertip shows (this is how the mapping is learned). Left: the
  * letter of the layer that finger switches, lit while it is on. Right: index
  * to pinky lit while part of the chord pose (the pose that is selected, i.e.
- * what lands on the next bar line), the thumb tagged LEAD and lit while the
- * lead is on.
+ * what lands on the next bar line), the thumb tagged RIFF and lit while the
+ * riff is on.
  */
 export function fingerTags(slot: Slot, c: MusicControls): Record<'thumb' | 'index' | 'middle' | 'ring' | 'pinky', FingerTag> {
   if (slot === 'left') {
@@ -205,7 +206,7 @@ export function fingerTags(slot: Slot, c: MusicControls): Record<'thumb' | 'inde
   }
   const bit = (i: number): boolean => ((c.pose >> i) & 1) === 1;
   return {
-    thumb: { label: 'LEAD', lit: c.leadOn },
+    thumb: { label: 'RIFF', lit: c.leadOn },
     index: { label: '', lit: bit(0) },
     middle: { label: '', lit: bit(1) },
     ring: { label: '', lit: bit(2) },

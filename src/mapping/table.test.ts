@@ -18,7 +18,7 @@ describe('mapping table', () => {
     const left = { 'layers.bass': 'thumbUp', 'layers.hats': 'indexUp', 'layers.clap': 'middleUp', 'layers.perc': 'ringUp', 'layers.shaker': 'pinkyUp', intensity: 'y', variant: 'x', grooveFilter: 'roll' };
     for (const [t, f] of Object.entries(left)) expect([row(t).hand, 'feature' in row(t) ? (row(t) as { feature: string }).feature : null], t).toEqual(['left', f]);
     expect(row('fill')).toMatchObject({ hand: 'left', kind: 'event', event: 'flick' });
-    const right = { pose: 'pose', voicingHeight: 'y', chordCutoff: 'x', stabPad: 'roll', send: 'depth', leadOn: 'thumbUp', leadHeight: 'y' };
+    const right = { pose: 'pose', voicingHeight: 'y', chordCutoff: 'x', stabPad: 'roll', send: 'depth', leadOn: 'thumbUp', riffDensity: 'y' };
     for (const [t, f] of Object.entries(right)) expect([row(t).hand, (row(t) as { feature: string }).feature], t).toEqual(['right', f]);
     // Openness is unmapped (its row is the commented-out alternative).
     expect(DEFAULT_TABLE.some((r) => 'feature' in r && r.feature === 'openness')).toBe(false);
@@ -40,15 +40,14 @@ describe('mapping table', () => {
         expect(typeof readTarget(controls, r.target)).toBe('number');
       }
       if (r.kind === 'range' || r.kind === 'zones') expect(r.curve.in[0], r.target).toBeLessThan(r.curve.in[1]);
-      if (r.onlyWhile) expect(BOOL_FEATURES[r.onlyWhile.feature]).toBeTypeOf('function');
     }
   });
 
-  it('owned sets come from the table: left = groove + fill, right = harmony + lead', () => {
+  it('owned sets come from the table: left = groove + fill, right = harmony + riff', () => {
     expect([...ownedTargets('left')].sort()).toEqual(
       ['fill', 'grooveFilter', 'intensity', 'layers.bass', 'layers.clap', 'layers.hats', 'layers.perc', 'layers.shaker', 'variant'].sort(),
     );
-    expect([...ownedTargets('right')].sort()).toEqual(['chordCutoff', 'leadHeight', 'leadOn', 'pose', 'send', 'stabPad', 'voicingHeight'].sort());
+    expect([...ownedTargets('right')].sort()).toEqual(['chordCutoff', 'leadOn', 'pose', 'riffDensity', 'send', 'stabPad', 'voicingHeight'].sort());
     expect(mappedTargets().size).toBe(ALL_TARGETS.length);
   });
 
@@ -62,7 +61,7 @@ describe('mapping table', () => {
     expect(CONTROL_TARGETS.length).toBe(15);
   });
 
-  it('rest state is kick only: all layers off, chords resting, lead off, intensity below the ghost kicks', () => {
+  it('rest state is kick only: all layers off, chords resting, riff off, intensity below the ghost kicks', () => {
     expect(Object.values(CFG.rest.left).filter((v) => v === true)).toHaveLength(0);
     expect(CFG.rest.right.pose).toBe(0);
     expect(CFG.rest.right.leadOn).toBe(false);

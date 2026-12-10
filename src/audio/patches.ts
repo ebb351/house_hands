@@ -255,10 +255,11 @@ export interface LeadPatch {
   sustain: number;
   releaseTauSec: number;
   /**
-   * What a legato note change (the hand moving to a new note with the thumb
-   * still out) does: 'glide' slides the sounding note (mono synth);
-   * 'retrigger' starts a fresh attack and lets the old note ring out with its
-   * release (plucked and struck sounds have nothing to slide).
+   * What a legato note change does (a riff note that starts while the
+   * previous, different note still sounds: long notes at the pad end):
+   * 'glide' slides the sounding note (mono synth); 'retrigger' starts a fresh
+   * attack and lets the old note ring out with its release (plucked and
+   * struck sounds have nothing to slide).
    */
   legato: 'glide' | 'retrigger';
   /** Portamento time constant for legato notes ('glide' only). */
@@ -829,8 +830,10 @@ export const WARM_PAD: ChordPatch = {
 };
 
 // ===========================================================================
-// Lead
+// Lead (the riff). Pluck is the default: the riff is rhythmic, and a pluck
+// decays on its own, so the riff speaks in short notes whatever the roll.
 
+/** Saw + triangle + sub with delayed vibrato; holds while the note is held and slides between legato riff notes. */
 export const SOFT_LEAD: LeadPatch = {
   id: 'soft',
   label: 'soft mono',
@@ -853,7 +856,9 @@ export const SOFT_LEAD: LeadPatch = {
   vibratoHz: 5.3,
   vibratoCents: 11,
   vibratoDelaySec: 0.35,
-  level: 1,
+  // 1.4 (+2.9 dB over its hand-played level): riff notes are mostly short, which cut this sustaining
+  // voice off early; matched to the pluck on riffScript material (render --compare).
+  level: 1.4,
 };
 
 /** Saw + square + a quiet octave sine through a snappy filter envelope; decays to silence; retriggers on every new note. */
@@ -921,7 +926,7 @@ export const PATCHES: { readonly [K in VoiceKind]: readonly PatchByVoice[K][] } 
   shaker: [SOFT_SHAKER, CRISP_SHAKER, DUSTY_SHAKER],
   bass: [DEEP_BASS, SUB_BASS, FM_ORGAN_BASS, RUBBER_BASS],
   chords: [DEEP_STAB, FM_KEYS, ORGAN_STAB, WARM_PAD],
-  lead: [SOFT_LEAD, PLUCK_LEAD, BELL_LEAD],
+  lead: [PLUCK_LEAD, SOFT_LEAD, BELL_LEAD],
 };
 
 export function defaultPatchSelection(): PatchSelection {
@@ -933,7 +938,7 @@ export function defaultPatchSelection(): PatchSelection {
     shaker: SOFT_SHAKER.id,
     bass: DEEP_BASS.id,
     chords: DEEP_STAB.id,
-    lead: SOFT_LEAD.id,
+    lead: PLUCK_LEAD.id,
   };
 }
 

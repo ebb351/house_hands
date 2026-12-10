@@ -3,6 +3,7 @@
 // console (window.__gsMusic.renderOffline) and from Node (scripts/render.mjs).
 
 import { defaultControls } from '../music/controls';
+import { riffDensityValue } from '../music/riff';
 import { Sequencer } from '../music/sequencer';
 import { secondsPerStep, STEPS_PER_BAR } from '../music/time';
 import type { DrumHit, MusicControls, NoteEvent, NoteOffEvent, NoteOnEvent } from '../music';
@@ -31,7 +32,7 @@ export interface RenderOptions {
   patches?: Partial<PatchSelection>;
   /**
    * Control changes over time: each entry is applied from its absolute step
-   * on (in order, on top of `controls`). E.g. a lead melody (see leadMelody).
+   * on (in order, on top of `controls`). E.g. the riff test material (see riffScript).
    */
   script?: readonly { step: number; patch: ControlsPatch }[];
   config?: AudioConfig;
@@ -138,18 +139,16 @@ export async function renderOffline(opts: RenderOptions): Promise<RenderResult> 
 }
 
 /**
- * Lead test material: per bar the lead plays three notes legato (a new height
- * every beat for three beats, cycling through `heights`) and rests on beat 4,
- * so a render has re-attacks as well as legato note changes. As a script for
+ * Riff test material: the riff plays throughout, and every two bars moves on
+ * to the next density (sparse, medium, busy, ...) and the next stab <-> pad
+ * position from `stabPads` (riff note length: short, middle, long, ...), so a
+ * render has plucks, held legato notes and every density. As a script for
  * RenderOptions.script.
  */
-export function leadMelody(bars: number, heights: readonly number[] = [0.2, 0.55, 0.35, 0.8, 0.6, 0.3, 0.9, 0.45, 0.7, 0.15, 0.5, 0.65]): { step: number; patch: ControlsPatch }[] {
+export function riffScript(bars: number, stabPads: readonly number[] = [0.1, 0.5, 0.9, 0.3]): { step: number; patch: ControlsPatch }[] {
   const out: { step: number; patch: ControlsPatch }[] = [];
-  let k = 0;
-  for (let bar = 0; bar < bars; bar++) {
-    const s = bar * STEPS_PER_BAR;
-    for (let beat = 0; beat < 3; beat++) out.push({ step: s + beat * 4, patch: { leadOn: true, leadHeight: heights[k++ % heights.length] as number } });
-    out.push({ step: s + 12, patch: { leadOn: false } });
+  for (let k = 0; k * 2 < bars; k++) {
+    out.push({ step: k * 2 * STEPS_PER_BAR, patch: { leadOn: true, riffDensity: riffDensityValue(k % 3), stabPad: stabPads[k % stabPads.length] as number } });
   }
   return out;
 }

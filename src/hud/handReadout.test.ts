@@ -23,14 +23,14 @@ describe('hand readout', () => {
     expect(r.dim).toBe(false);
   });
 
-  it('right: chord (sounding ▸ queued), voicing, cutoff, rhythm, send, lead', () => {
+  it('right: chord (sounding ▸ queued), voicing, cutoff, rhythm, send, riff', () => {
     const c: MusicControls = { ...defaultControls(), pose: 1, voicingHeight: 0.55, chordCutoff: 0.5, stabPad: 0.3, send: 0.4 };
     const status = statusFor(c);
     const r = formatHandReadout('right', decaying, { ...c, pose: 3 }, status);
     expect(r.state).toBe('DECAY');
     expect(r.lines[0]).toBe('CHORD   Fm9 ▸ B♭m9');
     expect(r.lines.slice(1, 5)).toEqual(['VOICING 55', 'CUTOFF  1.3 kHz', 'RHYTHM  long stabs', 'SEND    40']);
-    expect(r.lines[5]).toBe('LEAD    off');
+    expect(r.lines[5]).toBe('RIFF    off');
     expect(r.lines.length).toBeLessThanOrEqual(READOUT_LINES - 1);
   });
 
@@ -40,9 +40,12 @@ describe('hand readout', () => {
     expect(chordLabel({ ...c, pose: 0 }, null)).toBe('rest');
   });
 
-  it('lead note: from the status while running, from the height while stopped', () => {
-    const c = { ...defaultControls(), leadOn: true, leadHeight: 0 };
-    expect(formatHandReadout('right', active, c, null).lines[5]).toBe('LEAD    A♭4');
+  it('riff: its density while on, plus the note it last played while running', () => {
+    const c = { ...defaultControls(), leadOn: true, riffDensity: 0.9 };
+    expect(formatHandReadout('right', active, c, null).lines[5]).toBe('RIFF    busy');
+    const s = statusFor(c, 4);
+    expect(s.leadNote).not.toBeNull();
+    expect(formatHandReadout('right', active, c, s).lines[5]).toMatch(/^RIFF {4}busy [A-G][♭♯]?\d$/);
   });
 
   it('a hand not in control reads — and is dimmed', () => {
@@ -81,16 +84,17 @@ describe('HUD readout (phase 5)', () => {
     expect(r.rows[4]).toMatchObject({ value: 'FLICK', lit: false });
   });
 
-  it('right: chord with the queued chord, voicing, cutoff, rhythm, send, lead', () => {
+  it('right: chord with the queued chord, voicing, cutoff, rhythm, send, riff', () => {
     const c: MusicControls = { ...defaultControls(), pose: 1, voicingHeight: 0.55, chordCutoff: 0.5, stabPad: 0.3, send: 0.4 };
     const status = statusFor(c);
     const r = hudReadout('right', decaying, { ...c, pose: 3, leadOn: true }, status);
     expect(r).toMatchObject({ hand: 'R', role: 'HARMONY', state: 'DECAY', decay: 0.4 });
-    expect(r.rows.map((x) => x.label)).toEqual(['CHORD', 'VOICING', 'CUTOFF', 'RHYTHM', 'SEND', 'LEAD']);
+    expect(r.rows.map((x) => x.label)).toEqual(['CHORD', 'VOICING', 'CUTOFF', 'RHYTHM', 'SEND', 'RIFF']);
     expect(r.rows[0]!.value).toBe('Fm9 ▸ B♭m9');
     expect(r.rows[2]).toMatchObject({ value: '1.3 KHZ', gauge: { value: 0.5 } });
     expect(r.rows[3]!.value).toBe('LONG STABS');
-    expect(r.rows[5]!.lit).toBe(true);
+    expect(r.rows[5]).toMatchObject({ value: 'MEDIUM', lit: true, gauge: { value: 0.5, cells: 3 } });
+    expect(hudReadout('right', active, { ...c, riffDensity: 0 }, status).rows[5]).toMatchObject({ value: 'OFF', lit: false, gauge: { cells: 3 } });
   });
 
   it('state tags: ACTIVE, DECAY, OVERRIDE (hand in frame, keyboard override on), OUT', () => {
@@ -101,7 +105,7 @@ describe('HUD readout (phase 5)', () => {
     expect(hudHandState(null, false)).toBe('OUT');
   });
 
-  it('fingertip tags: left = layer letters lit when on; right = pose fingers, thumb LEAD', () => {
+  it('fingertip tags: left = layer letters lit when on; right = pose fingers, thumb RIFF', () => {
     const c: MusicControls = { ...defaultControls(), layers: { bass: false, hats: true, clap: false, perc: true, shaker: false }, pose: 0b1010, leadOn: true };
     expect(fingerTags('left', c)).toEqual({
       thumb: { label: 'B', lit: false },
@@ -112,7 +116,7 @@ describe('HUD readout (phase 5)', () => {
     });
     const r = fingerTags('right', c);
     expect([r.index.lit, r.middle.lit, r.ring.lit, r.pinky.lit]).toEqual([false, true, false, true]);
-    expect(r.thumb).toEqual({ label: 'LEAD', lit: true });
+    expect(r.thumb).toEqual({ label: 'RIFF', lit: true });
   });
 
   it('transport readout: bar.beat, BPM, key and mood in producer language', () => {

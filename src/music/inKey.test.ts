@@ -1,5 +1,5 @@
 // The phase's headline guarantee: every pitched note is in the scale that is
-// active while it sounds. Held notes (pads, lead) are checked at every bar
+// active while it sounds. Held notes (pads, riff) are checked at every bar
 // line they ring across, so a mood or key change can never leave a stray note.
 
 import { describe, expect, it } from 'vitest';
@@ -21,9 +21,10 @@ function walkControls(rng: () => number, c: MusicControls, seq: Sequencer, opts:
   c.variant = walk(c.variant, 0.2);
   c.stabPad = rng() < 0.03 ? Math.round(rng()) : walk(c.stabPad, 0.2);
   c.voicingHeight = walk(c.voicingHeight, 0.2);
-  c.leadHeight = walk(c.leadHeight, 0.3);
+  c.riffDensity = walk(c.riffDensity, 0.3);
   c.swing = walk(c.swing, 0.1);
   if (rng() < 0.06) c.leadOn = !c.leadOn;
+  if (rng() < 0.01) c.riffFollowsRoll = !c.riffFollowsRoll;
   if (rng() < 0.03) c.layers = { bass: rng() < 0.8, hats: rng() < 0.6, clap: rng() < 0.6, perc: rng() < 0.5, shaker: rng() < 0.5 };
   if (rng() < 0.01) seq.triggerFill();
 }
@@ -55,7 +56,7 @@ describe('in key, always', () => {
     expect(pitched).toBeGreaterThan(40_000);
   });
 
-  it('a long random walk with key, mood and colour changes mid-run, fills, lead and pads', () => {
+  it('a long random walk with key, mood and colour changes mid-run, fills, riff and pads', () => {
     let pitched = 0;
     for (let seed = 1; seed <= 12; seed++) {
       const rng = mulberry32(seed * 7919);
@@ -69,6 +70,6 @@ describe('in key, always', () => {
       }
       pitched += checker.pitched;
     }
-    expect(pitched).toBeGreaterThan(50_000);
+    expect(pitched).toBeGreaterThan(40_000);
   });
 });

@@ -147,7 +147,7 @@ describe('left hand decay (transport running)', () => {
 });
 
 describe('right hand decay (transport running)', () => {
-  it('lead stops at once, the last chord plays to the bar line with the filter closing and the send opening, then rest', () => {
+  it('riff stops at once, the last chord plays to the bar line with the filter closing and the send opening, then rest', () => {
     const s = sim();
     const play = () => s.frame(null, { fingers: 'TIM', x: 0.9, depth: 0.12, y: 0.4 });
     s.runTo(2.5, play);

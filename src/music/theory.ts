@@ -3,7 +3,7 @@
 // Pitch classes (pc) are integers 0..11 with 0 = C. MIDI notes: 60 = C4.
 // A "key" is the pitch class of the tonic; the mood picks the mode built on
 // that tonic, so key F + mood "dark" = F natural minor. Every chord tone and
-// every lead note comes from the active key + mood scale: nothing borrowed,
+// every riff note comes from the active key + mood scale: nothing borrowed,
 // nothing altered.
 
 export type Mood = 0 | 1 | 2 | 3;

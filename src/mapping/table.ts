@@ -22,16 +22,8 @@ import type { BoolFeature, NumFeature } from './features';
 import type { BoolTarget, NumberTarget, Target } from './types';
 import { VARIANT_COUNT } from '../music/sequencer';
 
-/** A row only acts while a finger is (or is not) up; otherwise its control holds its value. */
-export interface Condition {
-  feature: BoolFeature;
-  is: boolean;
-}
-
 interface RowBase {
   hand: Slot;
-  /** While false the row's control holds (not written). */
-  onlyWhile?: Condition;
 }
 
 /** Finger up -> boolean control. */
@@ -103,19 +95,13 @@ export const DEFAULT_TABLE: MappingTable = [
   // Flick -> fill. Capture: 12/12 flicks fire, none elsewhere (feature tuning, phase 2).
   { hand: 'left', kind: 'event', event: 'flick', target: 'fill' },
 
-  // ---------------- Right hand: harmony and lead ----------------
+  // ---------------- Right hand: harmony and riff ----------------
   // Chord pose mask as is (the core reads it on the bar line). Capture: all 16 chord holds read right.
   { hand: 'right', kind: 'direct', feature: 'pose', target: 'pose' },
-  // Height -> voicing height, held while the thumb is out (the lead uses the height then).
-  // Deadband 0.04: the voicing is re-chosen each bar from its centre (58..71 MIDI); 0.04 = half a semitone of centre.
-  {
-    hand: 'right',
-    kind: 'range',
-    feature: 'y',
-    target: 'voicingHeight',
-    onlyWhile: { feature: 'thumbUp', is: false },
-    curve: { in: HEIGHT, out: [0, 1], invert: true, deadband: 0.04 },
-  },
+  // Height -> voicing height, always (thumb in or out): the riff sits above the voicing, so raising the hand
+  // lifts chords and riff together. Deadband 0.04: the voicing is re-chosen each bar from its centre (58..71 MIDI);
+  // 0.04 = half a semitone of centre.
+  { hand: 'right', kind: 'range', feature: 'y', target: 'voicingHeight', curve: { in: HEIGHT, out: [0, 1], invert: true, deadband: 0.04 } },
   // Left <-> right -> chord cutoff: further left on screen = darker, right = brighter (the slider's direction).
   // Capture: x 0.74-0.82 at rest (median 0.79 -> cutoff ~0.64, near the 0.6 default); span 0.55-0.95 untested.
   { hand: 'right', kind: 'range', feature: 'x', target: 'chordCutoff', curve: { in: [0.55, 0.95], out: [0.1, 1], deadband: 0.01 } },
@@ -128,19 +114,13 @@ export const DEFAULT_TABLE: MappingTable = [
   // Depth -> send, further away = wetter. Capture: depth 0.11-0.25 (0.20-0.26 m); rest 0.18 reads 0.18.
   // Far end 0.6 (0.42 m) untested; capped at 0.8 (high send may sound grainy, OVERVIEW open questions).
   { hand: 'right', kind: 'range', feature: 'depth', target: 'send', curve: { in: [0.12, 0.6], out: [0.1, 0.8], deadband: 0.01 } },
-  // Thumb out -> lead on. Capture: the thumb read down in every chord hold (0% up), so chords alone never play the lead.
+  // Thumb out -> riff on (the lead layer). Capture: the thumb read down in every chord hold (0% up), so chords alone
+  // never start the riff.
   { hand: 'right', kind: 'switch', feature: 'thumbUp', target: 'leadOn' },
-  // Height -> lead note while the thumb is out. Deadband 0.025 of the height range: the lead scale has
-  // ~11 notes (1/11 = 0.09 each) and lead.ts keeps a note until 0.3 of a slice (0.027) past its edge, so
-  // together a hand needs ~0.55 of a slice past an edge to change note; jitter of +-0.025 never moves it.
-  {
-    hand: 'right',
-    kind: 'range',
-    feature: 'y',
-    target: 'leadHeight',
-    onlyWhile: { feature: 'thumbUp', is: true },
-    curve: { in: HEIGHT, out: [0, 1], invert: true, deadband: 0.025 },
-  },
+  // Height -> riff density, 3 zones (low = sparse, middle = medium, high = busy) of 0.2 in y each, so the same
+  // movement that lifts the voicing also busies the riff. Hysteresis 0.25 of a zone (0.05 in y, twice the
+  // +-0.025 jitter of a resting hand): a hand resting on a boundary does not flip the density.
+  { hand: 'right', kind: 'zones', feature: 'y', target: 'riffDensity', curve: { in: HEIGHT, out: [0, 1], invert: true, zones: 3, hysteresis: 0.25 } },
 ];
 
 /** The targets a hand's rows drive: what that hand owns while it is in frame. */

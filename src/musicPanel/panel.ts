@@ -11,6 +11,7 @@ import type { MixerState } from '../audio/mixer';
 import type { MusicControls } from '../music/controls';
 import { queuedChord } from '../music/harmony';
 import { CHORD_RHYTHMS, DRUM_VARIANTS } from '../music/patterns';
+import { RIFF_DENSITY_LABELS, riffArticulation, riffDensityValue, riffDensityZone } from '../music/riff';
 import { COLOUR_LABELS, keyName, midiName, MOOD_LABELS, usesFlats, asMood } from '../music/theory';
 import { STEPS_PER_BAR } from '../music/time';
 import type { SequencerStatus } from '../music/types';
@@ -21,16 +22,11 @@ import {
   barBeat,
   formatDb,
   KEY_BINDINGS,
-  LEAD_KEYS,
-  leadNoteForHeight,
-  leadSlotHeight,
   meterFill,
-  padHeight,
   poseGrid,
   swingPercent,
   variantIndex,
   type LayerName,
-  type LeadInput,
 } from './model';
 
 export interface PanelView {
@@ -57,7 +53,6 @@ interface Section {
 
 export interface PanelDeps {
   engine: AudioEngine;
-  lead: LeadInput;
   /** Start / stop from a user gesture. */
   toggleTransport(): void;
   /** Camera app: the keyboard override button calls this. Omitted = no button. */
@@ -201,13 +196,13 @@ function nowPlaying(): Section {
   const chord = el('div', { class: 'gs-chord', text: '—' });
   const queued = el('div', { class: 'gs-queued' });
   const voicing = el('div', { class: 'gs-kv' });
-  const lead = el('div', { class: 'gs-kv' });
+  const riff = el('div', { class: 'gs-kv' });
   const rhythm = el('div', { class: 'gs-kv' });
   const variant = el('div', { class: 'gs-kv' });
   const key = el('div', { class: 'gs-kv' });
   const fill = el('div', { class: 'gs-fill', text: 'FILL' });
   const fillName = el('span', { class: 'gs-fill-name', title: 'the fill playing now, or the last one' });
-  const root = section('now playing', 'gs-now', [chord, queued, key, voicing, lead, rhythm, variant, el('div', {}, [fill, fillName])]);
+  const root = section('now playing', 'gs-now', [chord, queued, key, voicing, riff, rhythm, variant, el('div', {}, [fill, fillName])]);
   let lastFill = '';
   return {
     root,
@@ -223,7 +218,8 @@ function nowPlaying(): Section {
       setText(key, `key ${s ? `${s.keyName} ${s.moodLabel}` : `${keyName(c.key, asMood(c.mood))} ${MOOD_LABELS[c.mood] ?? ''}`}  colour ${COLOUR_LABELS[c.colour] ?? ''}`);
       const vf = s ? usesFlats(s.key, asMood(s.mood)) : flats;
       setText(voicing, `voicing ${s && s.voicing.length ? s.voicing.map((n) => midiName(n, vf)).join(' ') : '—'}`);
-      setText(lead, `lead ${s && s.leadNote !== null ? midiName(s.leadNote, vf) : '—'}`);
+      const riffNote = s && s.leadNote !== null ? ` ${midiName(s.leadNote, vf)}` : '';
+      setText(riff, `riff ${s?.layers.lead ? `${s.riffMotif}${riffNote}` : 'off'}`);
       setText(rhythm, `chord rhythm ${s ? s.chordRhythm : (CHORD_RHYTHMS[Math.min(CHORD_RHYTHMS.length - 1, Math.floor(c.stabPad * CHORD_RHYTHMS.length))]?.name ?? '')}`);
       setText(variant, `variant ${DRUM_VARIANTS[s ? s.variant : variantIndex(c.variant)]?.name ?? ''}`);
       setFlag(fill, 'on', s?.fillActive ?? false);
@@ -429,38 +425,28 @@ function rightHand(d: PanelDeps): Section {
   const stabPad = slider({ label: 'stab ↔ pad', min: 0, max: 1, step: 0.01, reset: 0.3, format: pct, onInput: (v) => d.engine.setControls({ stabPad: v }) });
   const send = slider({ label: 'send', min: 0, max: 1, step: 0.01, reset: 0.3, format: pct, onInput: (v) => d.engine.setControls({ send: v }) });
 
-  // Lead pad: press and hold; vertical position = height.
-  const padNote = el('div', { class: 'gs-pad-note', text: '' });
-  const padMarker = el('div', { class: 'gs-pad-marker' });
-  const pad = el('div', { class: 'gs-pad', title: 'hold to play the lead; up = higher' }, [el('div', { class: 'gs-pad-hint', text: 'LEAD  ·  hold' }), padMarker, padNote]);
-  let hoverHeight: number | null = null;
-  const heightAt = (e: PointerEvent): number => {
-    const r = pad.getBoundingClientRect();
-    return padHeight(e.clientY, r.top, r.height);
-  };
-  pad.addEventListener('pointerdown', (e) => {
-    pad.setPointerCapture(e.pointerId);
-    d.engine.setControls(d.lead.press('pad', heightAt(e)));
-    e.preventDefault();
+  // Riff: on / off (the right thumb; N), density (the hand's height; 1 2 3), and whether its
+  // note length follows stab <-> pad (a remembered setting, never hand-owned).
+  const riffOn = button('', () => d.engine.setControls({ leadOn: !d.engine.controls.leadOn }), 'gs-riff-on');
+  riffOn.append(el('span', { text: 'RIFF' }), el('small', { text: 'thumb · N' }));
+  riffOn.title = 'start / stop the riff (the right thumb out / in)';
+  const density = el('div', { class: 'gs-riff-density', title: "how busy the riff is (the right hand's height)" });
+  const densityBtns = RIFF_DENSITY_LABELS.map((label, i) => {
+    const b = button('', () => d.engine.setControls({ riffDensity: riffDensityValue(i) }), 'gs-riff-zone');
+    b.append(el('span', { text: label }), el('small', { text: String(i + 1) }));
+    density.append(b);
+    return b;
   });
-  pad.addEventListener('pointermove', (e) => {
-    hoverHeight = heightAt(e);
-    const p = d.lead.move('pad', hoverHeight);
-    if (p) d.engine.setControls(p);
-  });
-  const up = (): void => {
-    const p = d.lead.release('pad');
-    if (p) d.engine.setControls(p);
-  };
-  pad.addEventListener('pointerup', up);
-  pad.addEventListener('pointercancel', up);
-  pad.addEventListener('pointerleave', () => (hoverHeight = null));
+  const follows = button('', () => d.engine.setControls({ riffFollowsRoll: !d.engine.controls.riffFollowsRoll }), 'gs-riff-follows');
+  follows.title = 'on: riff notes are short at the stab end and long at the pad end (like the chords); off: one medium length';
+  const riffNow = el('div', { class: 'gs-riff-now' });
+  const riffBox = el('div', { class: 'gs-riff' }, [riffOn, density, follows, riffNow]);
 
   const tag = ownerTag();
   const root = section(
-    'right hand  ·  harmony + lead',
+    'right hand  ·  harmony + riff',
     'gs-right',
-    [grid, el('div', { class: 'gs-split' }, [el('div', { class: 'gs-sliders' }, [height.root, cutoff.root, stabPad.root, send.root]), pad])],
+    [grid, el('div', { class: 'gs-split' }, [el('div', { class: 'gs-sliders' }, [height.root, cutoff.root, stabPad.root, send.root]), riffBox])],
     tag.el,
   );
   const locks: Lockable[] = [
@@ -469,7 +455,8 @@ function rightHand(d: PanelDeps): Section {
     { el: cutoff.root, targets: ['chordCutoff'] },
     { el: stabPad.root, targets: ['stabPad'] },
     { el: send.root, targets: ['send'] },
-    { el: pad, targets: ['leadOn', 'leadHeight'] },
+    { el: riffOn, targets: ['leadOn'] },
+    { el: density, targets: ['riffDensity'] },
   ];
   return {
     root,
@@ -491,11 +478,14 @@ function rightHand(d: PanelDeps): Section {
       cutoff.sync(c.chordCutoff);
       stabPad.sync(c.stabPad);
       send.sync(c.send);
-      const h = c.leadOn ? c.leadHeight : hoverHeight;
-      const n = h === null ? null : leadNoteForHeight(c, h);
-      setText(padNote, n ? `${c.leadOn ? '♪ ' : '→ '}${n.name}` : '');
-      setFlag(pad, 'on', c.leadOn);
-      padMarker.style.bottom = h === null ? '-10px' : `${h * 100}%`;
+      setFlag(riffOn, 'on', c.leadOn);
+      const zone = riffDensityZone(c.riffDensity);
+      densityBtns.forEach((b, i) => setFlag(b, 'on', i === zone));
+      setText(follows, `riff follows roll: ${c.riffFollowsRoll ? 'on' : 'off'}`);
+      setFlag(follows, 'on', c.riffFollowsRoll);
+      const s = v.status;
+      const note = s && s.leadNote !== null ? `  ♪ ${midiName(s.leadNote, usesFlats(s.key, asMood(s.mood)))}` : '';
+      setText(riffNow, `${s ? s.riffMotif : '—'} · ${riffArticulation(c.stabPad, c.riffFollowsRoll).name}${note}`);
     },
   };
 }
@@ -582,11 +572,11 @@ function mixer(d: PanelDeps): Section {
 // ---------------------------------------------------------------------------
 
 function legend(): Section {
-  const leadKeys = el('div', { class: 'gs-legend-lead' });
   const groups: { title: string; group: string }[] = [
     { title: 'transport', group: 'transport' },
     { title: 'left hand', group: 'left' },
     { title: 'right hand (chord pose: toggle fingers)', group: 'right' },
+    { title: "riff (right thumb; density = the hand's height)", group: 'riff' },
   ];
   const blocks = groups.map((g) =>
     el(
@@ -598,22 +588,7 @@ function legend(): Section {
       ],
     ),
   );
-  const root = section('keys', 'gs-legend', [
-    ...blocks,
-    el('div', { class: 'gs-legend-group' }, [el('div', { class: 'gs-label', text: 'lead (hold, low → high)' }), leadKeys]),
-  ]);
-  const keyEls = Array.from({ length: LEAD_KEYS }, (_, i) => {
-    const name = el('span');
-    const k = el('div', { class: 'gs-legend-leadkey' }, [el('kbd', { text: String((i + 1) % 10) }), name]);
-    leadKeys.append(k);
-    return name;
-  });
-  return {
-    root,
-    update(v) {
-      keyEls.forEach((e, i) => setText(e, leadNoteForHeight(v.controls, leadSlotHeight(i))?.name ?? ''));
-    },
-  };
+  return { root: section('keys', 'gs-legend', blocks), update() {} };
 }
 
 // ---------------------------------------------------------------------------

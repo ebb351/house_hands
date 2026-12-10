@@ -3,7 +3,7 @@ import { mergeControls, type ControlsPatch } from '../audio/controls';
 import { defaultMixer, updateStrip, type MixerState } from '../audio/mixer';
 import { DEFAULT_KIT, defaultPatchSelection, findKit, findPatch, type PatchSelection, type VoiceKind } from '../audio/patches';
 import { defaultControls, type MusicControls } from '../music/controls';
-import { clampTrim, defaultSettings, mixerOf, parseSettings, sameSettings, serialiseSettings, SETTINGS_STORAGE_KEY, settingsOf, validateSettings } from './settings';
+import { clampTrim, defaultSettings, mixerOf, parseSettings, readSettings, sameSettings, serialiseSettings, SETTINGS_STORAGE_KEY, settingsOf, validateSettings } from './settings';
 import { SettingsStore, type SettingsEngine, type SettingsStorage } from './store';
 
 class FakeEngine implements SettingsEngine {
@@ -50,7 +50,7 @@ function custom() {
   const s = defaultSettings();
   return {
     ...s,
-    controls: { key: 9, mood: 3, bpm: 124, swing: 0.55, colour: 1 },
+    controls: { key: 9, mood: 3, bpm: 124, swing: 0.55, colour: 1, riffFollowsRoll: false },
     patches: { bass: 'rubber', chords: 'fmKeys', lead: 'bell' },
     kit: 'dusty',
     mixer: { ...s.mixer, bass: { levelDb: -3.5, mute: false }, hats: { levelDb: 2, mute: true } },
@@ -61,23 +61,47 @@ describe('settings model', () => {
   it('defaults follow the engine defaults', () => {
     const d = defaultSettings();
     const c = defaultControls();
-    expect(d.controls).toEqual({ key: c.key, mood: c.mood, bpm: c.bpm, swing: c.swing, colour: c.colour });
-    expect(d.patches).toEqual({ bass: 'deep', chords: 'deepStab', lead: 'soft' });
+    expect(d.controls).toEqual({ key: c.key, mood: c.mood, bpm: c.bpm, swing: c.swing, colour: c.colour, riffFollowsRoll: true });
+    expect(d.patches).toEqual({ bass: 'deep', chords: 'deepStab', lead: 'pluck' });
     expect(d.kit).toBe('deep');
     expect(Object.values(d.mixer).every((s) => s.levelDb === 0 && !s.mute)).toBe(true);
   });
 
-  it('round-trips through the stored form', () => {
+  it('round-trips through the stored form, the riff-follows-roll switch included', () => {
     const s = custom();
     expect(parseSettings(serialiseSettings(s))).toEqual(s);
-    expect(JSON.parse(serialiseSettings(s)).version).toBe(1);
+    expect(JSON.parse(serialiseSettings(s)).version).toBe(2);
+    for (const riffFollowsRoll of [true, false]) {
+      const t = { ...s, controls: { ...s.controls, riffFollowsRoll } };
+      expect(parseSettings(serialiseSettings(t)).controls.riffFollowsRoll).toBe(riffFollowsRoll);
+    }
+    // Not a boolean: the default.
+    expect(validateSettings({ controls: { riffFollowsRoll: 'no' } }).controls.riffFollowsRoll).toBe(true);
   });
 
-  it('nothing stored, corrupt JSON, wrong version or wrong shape = defaults', () => {
+  it('nothing stored, corrupt JSON, unknown version or wrong shape = defaults', () => {
     const d = defaultSettings();
-    for (const bad of [null, '', '   ', '{', 'null', '[]', '42', '"x"', JSON.stringify({ ...custom(), version: 2 }), JSON.stringify(custom())]) {
+    for (const bad of [null, '', '   ', '{', 'null', '[]', '42', '"x"', JSON.stringify({ ...custom(), version: 3 }), JSON.stringify(custom())]) {
       expect(parseSettings(bad), String(bad)).toEqual(d);
+      expect(readSettings(bad).migrated).toBe(false);
     }
+  });
+
+  it('a version 1 entry is migrated: the old default lead (soft) becomes the pluck, other choices kept', () => {
+    const v1 = (lead: string): string => {
+      const { riffFollowsRoll: _, ...controls } = custom().controls;
+      return JSON.stringify({ ...custom(), controls, patches: { ...custom().patches, lead }, version: 1 });
+    };
+    const r = readSettings(v1('soft'));
+    expect(r.migrated).toBe(true);
+    expect(r.settings.patches).toEqual({ bass: 'rubber', chords: 'fmKeys', lead: 'pluck' });
+    expect(r.settings.controls).toEqual({ key: 9, mood: 3, bpm: 124, swing: 0.55, colour: 1, riffFollowsRoll: true });
+    expect(r.settings.kit).toBe('dusty');
+    expect(r.settings.mixer.hats).toEqual({ levelDb: 2, mute: true });
+    expect(readSettings(v1('bell')).settings.patches.lead).toBe('bell');
+    // Once written as version 2, a chosen soft lead stays soft.
+    const v2 = serialiseSettings({ ...custom(), patches: { ...custom().patches, lead: 'soft' } });
+    expect(readSettings(v2)).toEqual({ settings: { ...custom(), patches: { ...custom().patches, lead: 'soft' } }, migrated: false });
   });
 
   it('unknown ids fall back to the default, numbers are clamped, a bad field leaves the others alone', () => {
@@ -92,7 +116,7 @@ describe('settings model', () => {
     expect(s.controls.bpm).toBeLessThanOrEqual(135);
     expect(s.controls.swing).toBe(0);
     expect(s.controls.colour).toBe(defaultSettings().controls.colour);
-    expect(s.patches).toEqual({ bass: 'deep', chords: 'organ', lead: 'soft' });
+    expect(s.patches).toEqual({ bass: 'deep', chords: 'organ', lead: 'pluck' });
     expect(s.kit).toBe('deep');
     expect(s.mixer.bass).toEqual({ levelDb: -24, mute: true });
     expect(s.mixer.chords).toEqual({ levelDb: 6, mute: false });
@@ -113,7 +137,7 @@ describe('settings model', () => {
     mix = updateStrip(mix, 'clap', { mute: true });
     const c = { ...defaultControls(), intensity: 0.9, pose: 7, chordCutoff: 0.2, layers: { ...defaultControls().layers, hats: true } };
     const s = settingsOf(c, defaultPatchSelection(), 'punch', mix);
-    expect(Object.keys(s.controls).sort()).toEqual(['bpm', 'colour', 'key', 'mood', 'swing']);
+    expect(Object.keys(s.controls).sort()).toEqual(['bpm', 'colour', 'key', 'mood', 'riffFollowsRoll', 'swing']);
     expect(s.mixer.bass).toEqual({ levelDb: -2, mute: false });
     expect(s.kit).toBe('punch');
     const m = mixerOf(s);
@@ -138,6 +162,41 @@ describe('settings store', () => {
     expect(e.patchSelection.kick).toBe('dusty');
     expect(e.mix.hats).toEqual({ solo: false, levelDb: 2, mute: true });
     expect(e.mix.lead.solo).toBe(false);
+    expect(e.controls.riffFollowsRoll).toBe(false);
+    // Loading an up-to-date entry writes nothing.
+    expect(storage.writes).toBe(0);
+  });
+
+  it('load migrates a version 1 entry once: written back as version 2 straight away', () => {
+    const storage = new MemoryStorage();
+    const { riffFollowsRoll: _, ...controls } = custom().controls;
+    storage.map.set(SETTINGS_STORAGE_KEY, JSON.stringify({ ...custom(), controls, patches: { ...custom().patches, lead: 'soft' }, version: 1 }));
+    const e = new FakeEngine();
+    const store = new SettingsStore(storage, e);
+    store.load();
+    expect(e.patchSelection.lead).toBe('pluck');
+    expect(storage.writes).toBe(1);
+    const stored = JSON.parse(storage.map.get(SETTINGS_STORAGE_KEY) ?? '{}');
+    expect(stored.version).toBe(2);
+    expect(stored.patches.lead).toBe('pluck');
+    // The owner then picks the soft lead again: it is kept from now on.
+    e.setPatch('lead', 'soft');
+    store.flush();
+    const e2 = new FakeEngine();
+    new SettingsStore(storage, e2).load();
+    expect(e2.patchSelection.lead).toBe('soft');
+  });
+
+  it('the riff-follows-roll switch is remembered', () => {
+    const storage = new MemoryStorage();
+    const e = new FakeEngine();
+    const store = new SettingsStore(storage, e);
+    store.load();
+    e.setControls({ riffFollowsRoll: false });
+    store.flush();
+    const e2 = new FakeEngine();
+    new SettingsStore(storage, e2).load();
+    expect(e2.controls.riffFollowsRoll).toBe(false);
   });
 
   it('writes a change once it settles, not every frame; hand-owned controls and solo never write', () => {

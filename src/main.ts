@@ -30,7 +30,7 @@ import type { HandStatus, MapperOutput, Target } from './mapping/types';
 import type { SequencerStatus } from './music/types';
 import { makeMusicDebug } from './musicPanel/debugHook';
 import { installKeyboard } from './musicPanel/keyboard';
-import { controlsForAction, isTextEntry, keyActionAllowed, LeadInput, leadSlotHeight, type KeyAction } from './musicPanel/model';
+import { controlsForAction, isTextEntry, keyActionAllowed, type KeyAction } from './musicPanel/model';
 import { buildPanel } from './musicPanel/panel';
 import { SettingsStore } from './settings/store';
 import { Ema, RateMeter } from './stats';
@@ -156,9 +156,8 @@ const capture = new CaptureController(camPane, {
 // ---------------------------------------------------------------------------
 // Engine, mapper, panel.
 
-/** Start state with no hands in frame: kick only, chords resting, lead off. */
+/** Start state with no hands in frame: kick only, chords resting, riff off. */
 const engine = new AudioEngine({ controls: restPatch() });
-const lead = new LeadInput();
 const mapper = new Mapper();
 let override = false;
 let featureOverride: FeatureFrame | null = null;
@@ -170,7 +169,7 @@ let showDebug = false;
 const lightModel = new LightModel();
 engine.onScheduled((r) => lightModel.push(r));
 const lightStrength = new LightStrength(safeStorage(), window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
-// Remembered choices (key, mood, tempo, swing, chord colour, sounds, kit, mixer), shared with /music.html.
+// Remembered choices (key, mood, tempo, swing, chord colour, riff follows roll, sounds, kit, mixer), shared with /music.html.
 // None of them is hand-owned, so loading them does not fight the mapping's start state.
 const settings = new SettingsStore(safeStorage(), engine);
 settings.load();
@@ -200,8 +199,6 @@ function tickMapping(nowMs: number): void {
   const out = mapper.update({ frame, nowMs, transport: engine.transport, override, controls: engine.controls });
   for (const k of out.cancel) engine.cancelQueued(k);
   for (const q of out.queue) engine.queueAtBar(q.key, q.bar, q.patch);
-  // The right hand took the lead while a lead key or the pad was held: let go of them (the hand now decides).
-  if (lead.active && (out.owned.has('leadOn') || out.owned.has('leadHeight'))) lead.releaseAll();
   if (out.patch) engine.setControls(out.patch);
   if (out.fill) engine.triggerFill();
   mapped = out;
@@ -215,7 +212,6 @@ function setOverride(on: boolean): void {
 
 const panel = buildPanel({
   engine,
-  lead,
   toggleTransport,
   toggleOverride: () => setOverride(!override),
   lightStrength: { get: () => lightStrength.value, set: (v) => lightStrength.set(v) },
@@ -224,9 +220,6 @@ const panel = buildPanel({
 panelPane.append(panel.root);
 
 // Keys: music keys unless a guided capture has the keyboard; keys for hand-owned controls are ignored.
-function setLeadPatch(p: ReturnType<LeadInput['release']>): void {
-  if (p && !owned().has('leadOn')) engine.setControls(p);
-}
 
 function onKeyDown(a: KeyAction): void {
   if (!keyActionAllowed(a, owned())) return;
@@ -237,9 +230,6 @@ function onKeyDown(a: KeyAction): void {
     case 'fill':
       engine.triggerFill();
       return;
-    case 'lead':
-      engine.setControls(lead.press(`k${a.slot}`, leadSlotHeight(a.slot)));
-      return;
     default: {
       const p = controlsForAction(engine.controls, a);
       if (p) engine.setControls(p);
@@ -247,19 +237,7 @@ function onKeyDown(a: KeyAction): void {
   }
 }
 
-installKeyboard(
-  window,
-  {
-    down: onKeyDown,
-    up(a) {
-      if (a.type === 'lead') setLeadPatch(lead.release(`k${a.slot}`));
-    },
-    blur() {
-      if (lead.active) setLeadPatch(lead.releaseAll());
-    },
-  },
-  { ignore: (e) => capture.active || isOpenKey(e) },
-);
+installKeyboard(window, { down: onKeyDown }, { ignore: (e) => capture.active || isOpenKey(e) });
 
 // ---------------------------------------------------------------------------
 // Views.

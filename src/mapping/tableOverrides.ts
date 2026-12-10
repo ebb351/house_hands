@@ -6,7 +6,7 @@
 //
 // Rules:
 // - Only `range` rows (input range, dead zone where the row has one, output
-//   range where the row limits it, invert) and the `zones` row (input range)
+//   range where the row limits it, invert) and `zones` rows (input range)
 //   are tunable. Rows are addressed by target: the table has exactly one row
 //   per target (table.test.ts).
 // - With no overrides, applyOverrides returns the very same row objects, so
@@ -88,11 +88,11 @@ export const TUNING_LABELS: Readonly<Partial<Record<NumberTarget, string>>> = {
   intensity: 'left hand height → intensity',
   variant: 'left hand side to side → pattern variant',
   grooveFilter: 'left hand roll → groove filter',
-  voicingHeight: 'right hand height → voicing (thumb in)',
+  voicingHeight: 'right hand height → voicing',
   chordCutoff: 'right hand side to side → chord cutoff',
   stabPad: 'right hand roll → stab ↔ pad',
   send: 'right hand distance → send',
-  leadHeight: 'right hand height → lead note (thumb out)',
+  riffDensity: 'right hand height → riff density',
 };
 
 /**

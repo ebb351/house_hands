@@ -1,6 +1,6 @@
 # House Hands
 
-Play a deep house track with your hands in the air. The app tracks both hands through your webcam and turns their pose, position and movement into drums, bass, chords and a lead. A music engine keeps everything in key and on the grid, so any combination of gestures sounds like music. A HUD is drawn over your hands, and coloured light around the picture pulses with what is playing.
+Play a deep house track with your hands in the air. The app tracks both hands through your webcam and turns their pose, position and movement into drums, bass, chords and a riff. A music engine keeps everything in key and on the grid, so any combination of gestures sounds like music. A HUD is drawn over your hands, and coloured light around the picture pulses with what is playing.
 
 Everything runs in the browser. There is no server, no account, and no audio or video leaves your machine. (The app calls itself "Gesture Synth" on screen.)
 
@@ -39,16 +39,16 @@ The left hand runs the groove, the right hand runs the harmony. Every control is
 | Roll (tilt the hand) | DJ filter on the groove: one way cuts the highs, the other cuts the lows |
 | Flick | A drum fill into the next bar, picked at random from five |
 
-### Right hand: chords and lead
+### Right hand: chords and riff
 
 | Gesture | What it does |
 |---|---|
 | Chord pose (which of index, middle, ring, pinky are up) | Picks the chord, which lands on the next bar. A fist rests the chords. Coming from a fist, the chord swells in quietly from the moment you form the pose (see Tips). |
-| Height | How high the chord is voiced |
+| Height | How high the chords are voiced (the riff sits just above them), and how busy the riff is: low = sparse, middle = medium, high = busy |
 | Left ↔ right | Chord brightness (filter). The far left also softens every hit (no bright click at the start of a chord). |
-| Roll | Short stabs ↔ held pad |
+| Roll | Short stabs ↔ held pad; also the riff's notes, from tight plucks to long notes |
 | Distance from the camera | Reverb and delay (further away = more) |
-| Thumb out | Plays the lead; height picks the note while the thumb is out |
+| Thumb out | Brings in the riff on the next 16th; thumb in stops it at once. You conduct it, you do not pick notes: it plays a short motif from the current chord, always in key, and changes motif every 8 bars |
 
 ### Chord poses
 
@@ -80,15 +80,15 @@ So taking your hands away sounds like a breakdown, and bringing them back sounds
 | `I` | Show the tracking debug readout |
 | `Shift+C` | Guided capture (see "If the chord poses misread") |
 
-- **Control panel:** shows everything the hands are doing, and lets you set the key, mood (darker ↔ brighter), tempo, swing and chord richness. It also has the mixer, a sound chooser for bass, chords and lead, and three drum kits. A hand in the picture owns its controls; the computer button on the panel hands everything back to keyboard and mouse.
+- **Control panel:** shows everything the hands are doing, and lets you set the key, mood (darker ↔ brighter), tempo, swing and chord richness. It also has the riff's controls (on / off, density, and "follows roll": turn it off to keep the riff's notes one medium length whatever the roll), the mixer, a sound chooser for bass, chords and the riff (the mixer's lead strip; pluck by default), and three drum kits. A hand in the picture owns its controls; the computer button on the panel hands everything back to keyboard and mouse.
 - **Tuning drawer:** sliders for how far a hand has to move for each control. Use it to fit the ranges to where you sit and how you move.
 - **Light strength:** a slider that turns the pulsing edge light down.
 
-Your choices (sounds, kit, key, tempo, mixer, tuning) are remembered in the browser.
+Your choices (sounds, kit, key, tempo, mixer, tuning, riff follows roll) are remembered in the browser.
 
 ### Without a camera
 
-http://localhost:5173/music.html is the control panel on its own, played from the keyboard and mouse: `Space` start/stop, `V F D S A` for the layers, `G` for a fill, `J K L ;` for the chord fingers, `H` to rest the chords, and hold `1`–`0` to play the lead. The full key list is on the page.
+http://localhost:5173/music.html is the control panel on its own, played from the keyboard and mouse: `Space` start/stop, `V F D S A` for the layers, `G` for a fill, `J K L ;` for the chord fingers, `H` to rest the chords, `N` to start and stop the riff, and `1` `2` `3` for its density (sparse, medium, busy). The full key list is on the page.
 
 To run the tracking on a video file instead of the camera, put the file in `public/test/` and open `/?video=/test/your-clip.mp4`.
 
@@ -122,7 +122,7 @@ The code is vanilla TypeScript on Vite, with MediaPipe for hand tracking and pla
 |---|---|
 | `src/tracking/`, `src/features/` | Camera, hand landmarks, and the smoothed features made from them (fingers, roll, depth, speed) |
 | `src/mapping/` | The table that says which hand feature drives which control, and the code that reads it |
-| `src/music/` | The music core: keys, chords, voicing, patterns, fills, sequencer. Pure logic, no sound |
+| `src/music/` | The music core: keys, chords, voicing, patterns, fills, the riff, sequencer. Pure logic, no sound |
 | `src/audio/` | The Web Audio engine: scheduler, synth and drum voices, effects, mixer |
 | `src/hud/`, `src/light/` | The HUD over the hands and the edge light |
 | `src/musicPanel/`, `src/tuning/` | The control panel and the tuning drawer |

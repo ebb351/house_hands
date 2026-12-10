@@ -19,6 +19,8 @@ describe('tuning drawer model', () => {
     expect(formatFeature('x', 0.123)).toBe('0.12');
     expect(formatControl('chordCutoff', 0)).toBe('200 Hz');
     expect(formatControl('variant', 0.125)).toBe('classic');
+    expect(formatControl('riffDensity', 1 / 6)).toBe('sparse');
+    expect(formatControl('riffDensity', 5 / 6)).toBe('busy');
     expect(formatControl('grooveFilter', 0)).toBe('off');
     expect(formatControl('grooveFilter', -0.5)).toBe('LP 50%');
     expect(formatControl('send', 0.8)).toBe('80%');

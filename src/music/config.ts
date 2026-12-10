@@ -135,23 +135,28 @@ export interface MusicConfig {
      */
     entryBeats: number;
   };
-  lead: {
-    /** The lead scale is every lead-pentatonic note from lowNote to highNote (MIDI). 67 = G4, 91 = G6. */
-    lowNote: number;
-    highNote: number;
-    /** Lead grid in 16th steps (1 = 16ths, 2 = 8ths, 4 = quarters). Must divide 16. */
-    gridSteps: number;
-    /** Steps within the bar that are strong beats: a note starting there snaps to a chord tone. */
-    strongSteps: readonly number[];
+  /** The lead layer's riff (riff.ts; motifs and articulations in patterns.ts). */
+  riff: {
     /**
-     * Height hysteresis for the lead note, as a fraction of one note's slice of
-     * the height range: the note only changes once the height is this far into
-     * a neighbouring slice. Stops a hand resting on a boundary from trilling.
+     * The riff's lowest note (rung 0) is the first ladder note above the top
+     * of the bar's chord voicing, with that floor clamped to floorLow..floorHigh
+     * (MIDI). A close voicing at height 0 tops out near E4 (64), so the floor
+     * rarely needs the low clamp; the high clamp G5 (79) keeps the riff out of
+     * the shrill octave above a high open voicing (it then overlaps the
+     * voicing's top notes instead of sitting above them).
      */
-    hysteresis: number;
-    velocity: number;
-    /** Velocity of a note that starts on a strong beat. */
-    strongVelocity: number;
+    floorLow: number;
+    floorHigh: number;
+    /** The ladder runs this many semitones up from the floor (an octave and a fifth: 8+ rungs for the motifs' 0..7). */
+    span: number;
+    /** Steps within the bar that are strong beats: a riff note there is always a chord tone. */
+    strongSteps: readonly number[];
+    /** Velocity multiplier on the motif velocities. */
+    gain: number;
+    /** Random velocity variation per note, +- this fraction (seeded, see rng.ts). */
+    velocityJitter: number;
+    /** RIFF_ARTICULATIONS entry used whatever the roll when the riff does not follow it (controls.riffFollowsRoll off). */
+    fixedArticulation: string;
   };
 }
 
@@ -187,14 +192,14 @@ export const DEFAULT_MUSIC_CONFIG: MusicConfig = {
     lowIntervalMin: 3,
   },
   chords: { gain: 1, swellMinSteps: 4, entryBeats: 2 },
-  lead: {
-    lowNote: 67,
-    highNote: 91,
-    gridSteps: 1,
+  riff: {
+    floorLow: 64,
+    floorHigh: 79,
+    span: 19,
     strongSteps: [0, 4, 8, 12],
-    hysteresis: 0.3,
-    velocity: 0.75,
-    strongVelocity: 0.85,
+    gain: 0.9,
+    velocityJitter: 0.06,
+    fixedArticulation: 'medium',
   },
 };
 

@@ -9,10 +9,11 @@
 // When a change is heard:
 // - key, mood, colour, pose: at the next bar line (pose: only its value AT
 //   the bar line counts; poses passed through mid-bar have no effect).
-// - stabPad: at the next bar line (the chord rhythm is chosen per bar).
-// - voicingHeight: when the next voicing is made, i.e. at the next bar line.
-// - layers, intensity, variant, leadOn, leadHeight: at the next step
-//   (leadHeight changes the lead note at the next lead-grid slot).
+// - stabPad: at the next bar line for the chords (the chord rhythm is chosen
+//   per bar), at the next step for the riff's note length.
+// - voicingHeight: when the next voicing is made, i.e. at the next bar line
+//   (the riff's register follows the voicing, so it moves then too).
+// - layers, intensity, variant, leadOn, riffDensity, riffFollowsRoll: at the next step.
 // - bpm, swing: whenever the audio scheduler uses them (swing is also
 //   baked into each event's time by the sequencer, step by step).
 //
@@ -44,6 +45,8 @@ export interface MusicControls {
   swing: number;
   /** Chord colour, integer 0..3: plain triad, 7th, 9th, 11th (labels: COLOUR_LABELS). */
   colour: number;
+  /** The riff's note length follows stabPad (true), or is a fixed medium length (config.riff.fixedArticulation). */
+  riffFollowsRoll: boolean;
 
   // --- Left hand: groove ---
   layers: GrooveLayers;
@@ -54,7 +57,7 @@ export interface MusicControls {
   /** -1..1: DJ filter on the groove, negative = low-pass, positive = high-pass, 0 = off. AUDIO-ONLY. */
   grooveFilter: number;
 
-  // --- Right hand: harmony and lead ---
+  // --- Right hand: harmony and riff ---
   /**
    * Chord pose mask 0..15 (bit 0 index, 1 middle, 2 ring, 3 pinky; same as
    * PoseState.stableMask). 0 = fist = chords rest from the next bar.
@@ -64,14 +67,14 @@ export interface MusicControls {
   voicingHeight: number;
   /** Chord filter cutoff 0..1 (0 = closed, 1 = open). AUDIO-ONLY. */
   chordCutoff: number;
-  /** 0 = short syncopated stabs ... 1 = held pad. */
+  /** 0 = short syncopated stabs ... 1 = held pad. Also the riff's note length (short ... long) while riffFollowsRoll. */
   stabPad: number;
   /** Reverb / delay send 0..1. AUDIO-ONLY. */
   send: number;
-  /** Lead on (right thumb out). */
+  /** The lead layer's riff plays (right thumb out). */
   leadOn: boolean;
-  /** Lead note height 0..1 over the lead scale (about two octaves), 0 = lowest. */
-  leadHeight: number;
+  /** Riff density 0..1, split into RIFF_DENSITY_LABELS.length equal zones: sparse, medium, busy. */
+  riffDensity: number;
 }
 
 export function defaultControls(config: MusicConfig = DEFAULT_MUSIC_CONFIG): MusicControls {
@@ -81,6 +84,7 @@ export function defaultControls(config: MusicConfig = DEFAULT_MUSIC_CONFIG): Mus
     bpm: config.tempo.defaultBpm,
     swing: config.time.defaultSwing,
     colour: 2,
+    riffFollowsRoll: true,
     layers: { bass: true, hats: true, clap: true, perc: false, shaker: false },
     intensity: 0.5,
     variant: 0,
@@ -91,7 +95,7 @@ export function defaultControls(config: MusicConfig = DEFAULT_MUSIC_CONFIG): Mus
     stabPad: 0.3,
     send: 0.3,
     leadOn: false,
-    leadHeight: 0.5,
+    riffDensity: 0.5,
   };
 }
 
@@ -121,6 +125,7 @@ export function sanitizeControls(input: Partial<MusicControls> = {}, config: Mus
     bpm: clamp(num(input.bpm, d.bpm), config.tempo.minBpm, config.tempo.maxBpm),
     swing: unit(input.swing, d.swing),
     colour: asColour(num(input.colour, d.colour)),
+    riffFollowsRoll: Boolean(input.riffFollowsRoll ?? d.riffFollowsRoll),
     layers: {
       bass: Boolean(l.bass ?? d.layers.bass),
       hats: Boolean(l.hats ?? d.layers.hats),
@@ -137,7 +142,7 @@ export function sanitizeControls(input: Partial<MusicControls> = {}, config: Mus
     stabPad: unit(input.stabPad, d.stabPad),
     send: unit(input.send, d.send),
     leadOn: Boolean(input.leadOn ?? d.leadOn),
-    leadHeight: unit(input.leadHeight, d.leadHeight),
+    riffDensity: unit(input.riffDensity, d.riffDensity),
   };
 }
 

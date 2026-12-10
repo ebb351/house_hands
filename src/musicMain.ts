@@ -7,7 +7,7 @@ import './musicPanel/music.css';
 import { AudioEngine } from './audio/engine';
 import { makeMusicDebug } from './musicPanel/debugHook';
 import { installKeyboard } from './musicPanel/keyboard';
-import { controlsForAction, LeadInput, leadSlotHeight, type KeyAction } from './musicPanel/model';
+import { controlsForAction, type KeyAction } from './musicPanel/model';
 import { buildPanel } from './musicPanel/panel';
 import { SettingsStore } from './settings/store';
 
@@ -15,9 +15,8 @@ const root = document.getElementById('app');
 if (!root) throw new Error('#app element missing');
 
 const engine = new AudioEngine();
-const lead = new LeadInput();
 
-// Remembered choices (key, mood, tempo, swing, chord colour, sounds, kit, mixer), shared with the camera app.
+// Remembered choices (key, mood, tempo, swing, chord colour, riff follows roll, sounds, kit, mixer), shared with the camera app.
 function safeStorage(): Storage | null {
   try {
     return window.localStorage;
@@ -36,7 +35,7 @@ function toggleTransport(): void {
   engine.toggle().catch((err: unknown) => console.error('[music] audio start failed', err));
 }
 
-const panel = buildPanel({ engine, lead, toggleTransport, resetSettings: () => settings.reset() });
+const panel = buildPanel({ engine, toggleTransport, resetSettings: () => settings.reset() });
 root.append(panel.root);
 
 function onKeyDown(a: KeyAction): void {
@@ -47,9 +46,6 @@ function onKeyDown(a: KeyAction): void {
     case 'fill':
       engine.triggerFill();
       return;
-    case 'lead':
-      engine.setControls(lead.press(`k${a.slot}`, leadSlotHeight(a.slot)));
-      return;
     default: {
       const p = controlsForAction(engine.controls, a);
       if (p) engine.setControls(p);
@@ -57,17 +53,7 @@ function onKeyDown(a: KeyAction): void {
   }
 }
 
-installKeyboard(window, {
-  down: onKeyDown,
-  up(a) {
-    if (a.type !== 'lead') return;
-    const p = lead.release(`k${a.slot}`);
-    if (p) engine.setControls(p);
-  },
-  blur() {
-    if (lead.active) engine.setControls(lead.releaseAll());
-  },
-});
+installKeyboard(window, { down: onKeyDown });
 
 function frame(): void {
   settings.tick(performance.now());
