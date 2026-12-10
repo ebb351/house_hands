@@ -110,15 +110,18 @@ export function playBass(
 
 export interface ChordVoice {
   voice: Voice;
-  release(t: number): void;
+  /** Release from `t`, with the envelope's release time constant or `tauSec`. */
+  release(t: number, tauSec?: number): void;
 }
 
 /**
  * One chord note. `endTime` null = held (a pad noteOn): call release() on
- * the noteOff. The low-pass cutoff comes from `cutoff` (a shared
- * ConstantSource carrying the chord cutoff in Hz, smoothed by the graph); the
- * patch's cutoff offset and the filter envelope ride on the filter's detune,
- * so they multiply the cutoff.
+ * the noteOff. The low-pass cutoff comes from `cutoff` (a shared signal
+ * carrying the chord cutoff in Hz, smoothed by the graph); the patch's cutoff
+ * offset and the filter envelope ride on the filter's detune, so they
+ * multiply the cutoff. `transient` (0..1) scales the percussion pings and the
+ * FM pairs' attack brightness (the index above its sustain): the dark end of
+ * the cutoff turns them down.
  */
 export function playChordNote(
   host: VoiceHost,
@@ -132,6 +135,7 @@ export function playChordNote(
   stabPad: number,
   endTime: number | null,
   random: () => number,
+  transient = 1,
 ): ChordVoice {
   const v = new Voice(host, dest, t);
   const hz = midiToHz(note);
@@ -168,17 +172,21 @@ export function playChordNote(
     lfo.connect(depth);
     for (const o of oscs) depth.connect(o.detune);
   }
-  for (const pair of p.fm ?? []) playFmPair(v, hz, pair, t, velocity, lp, random());
-  for (const perc of p.percussion ?? []) playPercussion(v, hz, perc, t, velocity, lp);
+  const k = Math.min(1, Math.max(0, transient));
+  for (const pair of p.fm ?? []) {
+    const bite = k === 1 ? pair : { ...pair, indexAttack: pair.indexSustain + (pair.indexAttack - pair.indexSustain) * k };
+    playFmPair(v, hz, bite, t, velocity, lp, random());
+  }
+  for (const perc of p.percussion ?? []) playPercussion(v, hz, k === 1 ? perc : { ...perc, level: perc.level * k }, t, velocity, lp);
 
   const decayAt = t + env.attackTauSec * 3;
-  const release = (tr: number): void => {
+  const release = (tr: number, tauSec = env.releaseTauSec): void => {
     if (v.finished || tr >= v.releaseTime) return;
     const at = Math.max(tr, t + 0.002);
     amp.gain.cancelScheduledValues(at);
-    amp.gain.setTargetAtTime(0, at, env.releaseTauSec);
+    amp.gain.setTargetAtTime(0, at, tauSec);
     v.releaseTime = at;
-    v.stopAt(at + tailSec(env.releaseTauSec));
+    v.stopAt(at + tailSec(tauSec));
   };
   amp.gain.setTargetAtTime(peak, t, env.attackTauSec);
   if (endTime === null || endTime > decayAt) amp.gain.setTargetAtTime(peak * env.sustain, decayAt, env.decayTauSec);

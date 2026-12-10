@@ -150,6 +150,75 @@ export function chordEnvelope(stabPad: number, patch: Pick<ChordPatch, 'stab' | 
   };
 }
 
+/**
+ * How far (octaves) an entry ramp lowers the chord cutoff for a chordCutoff
+ * control value: cfg.cutoffOctaves, but never below the cutoff of
+ * cfg.floorCutoff (none at all from there down: that is dark already).
+ */
+export function entryCutoffOctaves(chordCutoff: number, cfg: AudioConfig['chordEntry'], cutoff: AudioConfig['chordCutoff']): number {
+  const room = (clamp(chordCutoff, 0, 1) - cfg.floorCutoff) * Math.log2(cutoff.maxHz / cutoff.minHz);
+  return clamp(room, 0, Math.max(0, cfg.cutoffOctaves));
+}
+
+/**
+ * The chord entry ramp at progress p (0..1): the chord channel's gain and the
+ * multiplier on the chord cutoff (Hz), which starts `cutoffOctaves` down.
+ */
+export function entryRampAt(p: number, cfg: AudioConfig['chordEntry'], cutoffOctaves = cfg.cutoffOctaves): { gain: number; cutoffScale: number } {
+  const u = Math.pow(clamp(p, 0, 1), Math.max(0.05, cfg.shape));
+  return { gain: dbToGain(cfg.startDb * (1 - u)), cutoffScale: Math.pow(2, -cutoffOctaves * (1 - u)) };
+}
+
+export interface EntryRampPoint {
+  /** Seconds from the start of the ramp. */
+  time: number;
+  gain: number;
+  cutoffScale: number;
+}
+
+/**
+ * The entry ramp over durSec as `segments` straight pieces: points for
+ * linearRampToValueAtTime, the first at 0 (the start values), the last at
+ * durSec (gain 1, cutoff scale 1).
+ */
+export function entryRampPoints(durSec: number, cfg: AudioConfig['chordEntry'], cutoffOctaves = cfg.cutoffOctaves, segments = 24): EntryRampPoint[] {
+  const n = Math.max(1, Math.round(segments));
+  const d = Math.max(0, durSec);
+  return Array.from({ length: n + 1 }, (_, i) => ({ time: (d * i) / n, ...entryRampAt(i / n, cfg, cutoffOctaves) }));
+}
+
+/** The chordCutoff control value whose cutoff is `scale` x the cutoff of `x` (e.g. under the entry ramp); may go below 0. */
+export function scaledCutoffControl(x: number, scale: number, cfg: AudioConfig['chordCutoff']): number {
+  return x + Math.log(Math.max(1e-6, scale)) / Math.log(cfg.maxHz / cfg.minHz);
+}
+
+/** How dark chord notes are for a chordCutoff control value: 0 at fromCutoff and above, 1 at fullCutoff and below, smoothstep between. */
+export function chordDarkness(chordCutoff: number, cfg: AudioConfig['chordDark']): number {
+  const span = cfg.fromCutoff - cfg.fullCutoff;
+  if (!(span > 0)) return chordCutoff <= cfg.fullCutoff ? 1 : 0;
+  const u = clamp((cfg.fromCutoff - chordCutoff) / span, 0, 1);
+  return u * u * (3 - 2 * u);
+}
+
+/**
+ * A chord envelope at `darkness` (0..1): the filter envelope scaled towards
+ * cfg.filterEnvScale and the attack slowed towards cfg.attackTauSec
+ * (geometrically; a slower attack of the patch's own is kept).
+ */
+export function darkenChordEnvelope(env: ChordEnvelope, darkness: number, cfg: AudioConfig['chordDark']): ChordEnvelope {
+  const d = clamp(darkness, 0, 1);
+  return {
+    ...env,
+    filterEnvCents: env.filterEnvCents * lerp(1, cfg.filterEnvScale, d),
+    attackTauSec: expLerp(env.attackTauSec, Math.max(env.attackTauSec, cfg.attackTauSec), d),
+  };
+}
+
+/** Scale on a chord note's percussion pings and FM attack brightness at `darkness`. */
+export function chordTransientScale(darkness: number, cfg: AudioConfig['chordDark']): number {
+  return lerp(1, cfg.transientScale, clamp(darkness, 0, 1));
+}
+
 /** WaveShaper curve: tanh saturation normalised so +-1 maps to +-1. drive <= 1 gives a straight line. */
 export function saturationCurve(drive: number, n = 2048): Float32Array<ArrayBuffer> {
   const out = new Float32Array(n);

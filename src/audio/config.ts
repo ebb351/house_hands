@@ -96,6 +96,49 @@ export interface AudioConfig {
     minHz: number;
     maxHz: number;
   };
+  /**
+   * Chords entering from rest (the sequencer's entryBeats, src/music/chordPart.ts):
+   * a ramp on the chord channel's level and on the chord cutoff, from
+   * (startDb, cutoffOctaves down) to (0 dB, the cutoff) over the entry's beats.
+   */
+  chordEntry: {
+    /** Level at the start of the ramp, dB. */
+    startDb: number;
+    /** Cutoff at the start of the ramp, octaves below the chord cutoff ... */
+    cutoffOctaves: number;
+    /**
+     * ... but not below the cutoff of this chordCutoff control value (no
+     * cutoff ramp at all from there down: the hand has it dark already, and
+     * lower still the chords vanish under the channel's low cut).
+     */
+    floorCutoff: number;
+    /**
+     * Shape: progress^shape, on dB and on octaves. 1 = straight lines in dB
+     * and octaves; above 1 the rise starts slowly and speeds up into the end.
+     */
+    shape: number;
+    /** Release time constant of a swell note let go with a quick noteOff (fist, new chord, stab rhythm), s. */
+    quickReleaseTauSec: number;
+  };
+  /**
+   * Dark chords: with the chord cutoff control low, each chord note's own
+   * filter envelope (which rides on top of the cutoff) is scaled down and its
+   * attack slowed, so the darkest hand position gives soft, dark hits on every
+   * patch. Smooth (smoothstep) between the two control values; during an
+   * entry ramp the ramp's lower cutoff counts too.
+   */
+  chordDark: {
+    /** chordCutoff control at and above which notes are untouched ... */
+    fromCutoff: number;
+    /** ... and at and below which they are fully dark. */
+    fullCutoff: number;
+    /** Filter envelope depth when fully dark, as a fraction of the patch's. */
+    filterEnvScale: number;
+    /** Attack time constant when fully dark, s (a patch's slower attack is kept). */
+    attackTauSec: number;
+    /** Percussion pings and the FM attack brightness (index above sustain) when fully dark, fraction of the patch's. */
+    transientScale: number;
+  };
   sends: {
     /** Send level to the reverb and to the delay at send = 1 (linear). */
     reverbMax: number;
@@ -202,6 +245,9 @@ export const DEFAULT_AUDIO_CONFIG: AudioConfig = {
     qMax: 1.8,
   },
   chordCutoff: { minHz: 200, maxHz: 8000 },
+  chordEntry: { startDb: -12, cutoffOctaves: 2, floorCutoff: 0.12, shape: 1, quickReleaseTauSec: 0.06 },
+  // Lower third of the control: 0.35 = about 730 Hz, 0.12 = about 310 Hz (the right hand's lowest is 0.1).
+  chordDark: { fromCutoff: 0.35, fullCutoff: 0.12, filterEnvScale: 0.1, attackTauSec: 0.005, transientScale: 0.3 },
   sends: {
     reverbMax: 1,
     delayMax: 0.6,
