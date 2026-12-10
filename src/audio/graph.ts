@@ -10,7 +10,7 @@
 //   perc ───────┤                                   └─ HP ─ LP ─ wet ────┘
 //   shaker ─ pan┘
 //   bass ─ sat ─(+ bass upper layer)─ fader ─ duck ─ meter ─► groove bus
-//   chords ─ fader ─ duck ─ meter ─► mix bus      (fader ─► reverb / delay sends)
+//   chords ─ entry ─ fader ─ duck ─ meter ─► mix bus  (fader ─► reverb / delay sends)
 //   lead ─── fader ─ duck ─ meter ─► mix bus      (fader ─► reverb / delay sends)
 //   reverb return ─┬─ fx duck ─► mix bus
 //   delay return ──┘
@@ -18,6 +18,8 @@
 //
 // "duck" = sidechain gain, pulled down at each kick (scheduled automation,
 // not a compressor), also while the kick channel is muted.
+// "entry" = the chords' entry ramp from rest (with a matching multiplier on
+// the chord cutoff signal), scheduled from the sequencer's entryBeats.
 
 import { sanitizeControls, type MusicControls } from '../music/controls';
 import type { DrumHit, NoteEvent, NoteOffEvent, NoteOnEvent } from '../music/types';
@@ -25,12 +27,19 @@ import { DEFAULT_AUDIO_CONFIG, GROOVE_CHANNELS, MIX_CHANNELS, type AudioConfig, 
 import { reverbImpulse, whiteNoise } from './impulse';
 import {
   chordCutoffHz,
+  chordDarkness,
   chordEnvelope,
+  chordTransientScale,
+  darkenChordEnvelope,
   dbToGain,
   delayTimeSec,
   djFilterParams,
+  entryCutoffOctaves,
+  entryRampAt,
+  entryRampPoints,
   gainToDb,
   saturationCurve,
+  scaledCutoffControl,
   sendLevels,
   sidechainAutomation,
   softClipCurve,
@@ -43,6 +52,7 @@ import { createHatBank, playClap, playHat, playKick, playPerc, playShaker, type 
 import { playBass, playChordNote, playLead, type ChordVoice, type LeadVoice } from './voices/pitched';
 import { Voice, type VoiceHost } from './voices/voice';
 import { mulberry32 } from '../music/rng';
+import { beatsToSeconds } from '../music/time';
 
 export interface GraphOptions {
   config?: AudioConfig;
@@ -77,6 +87,8 @@ const DRIVE_INPUT = 0.8;
 const CLIP_RANGE = 4;
 /** Fade for pitched notes cut by a transport stop, s (time constant). */
 const STOP_FADE_TAU = 0.02;
+/** A new chord entry moves the entry ramp to its start values over this long (only release tails are sounding), s. */
+const ENTRY_RESET_SEC = 0.01;
 
 function compressor(ctx: BaseAudioContext, p: CompressorParams): DynamicsCompressorNode {
   const c = ctx.createDynamicsCompressor();
@@ -115,6 +127,18 @@ function readLevel(a: AnalyserNode, buf: Float32Array<ArrayBuffer>): LevelReadin
   return { peakDb: gainToDb(peak), rmsDb: gainToDb(Math.sqrt(sum / buf.length)) };
 }
 
+/**
+ * Replace a param's automation from time `from` on: it holds `held` there
+ * (its value at `from`, which the caller knows), then ramps linearly through
+ * `points` (audio times, increasing).
+ */
+function rampFrom(param: AudioParam, from: number, held: number, points: readonly { time: number; value: number }[]): void {
+  if (typeof param.cancelAndHoldAtTime === 'function') param.cancelAndHoldAtTime(from);
+  else param.cancelScheduledValues(from);
+  param.setValueAtTime(held, from);
+  for (const p of points) param.linearRampToValueAtTime(p.value, p.time);
+}
+
 function maxLevel(a: LevelReading, b: LevelReading): LevelReading {
   return { peakDb: Math.max(a.peakDb, b.peakDb), rmsDb: Math.max(a.rmsDb, b.rmsDb) };
 }
@@ -146,6 +170,12 @@ export class AudioGraph implements VoiceSink, VoiceHost {
   private readonly delayR: DelayNode;
   private readonly volumeGain: GainNode;
   private readonly cutoff: ConstantSourceNode;
+  /** The chord cutoff signal times the entry ramp's multiplier: what every chord voice's filter follows. */
+  private readonly chordCutoff: GainNode;
+  /** The entry ramp's level on the chord channel (before the fader, so sends and their tails are not cut). */
+  private readonly chordEntryGain: GainNode;
+  /** The entry ramp in progress or last run (audio times), null before the first entry. */
+  private chordEntry: { start: number; durSec: number; octaves: number } | null = null;
   private readonly allNodes: AudioNode[] = [];
 
   private readonly noise: AudioBuffer;
@@ -247,6 +277,7 @@ export class AudioGraph implements VoiceSink, VoiceHost {
     roomSend.connect(room).connect(roomReturn).connect(grooveBus);
 
     // --- channels ---
+    this.chordEntryGain = keep(gainNode(ctx, 1));
     for (const ch of MIX_CHANNELS) {
       const input = (this.channelIn[ch] = keep(gainNode(ctx, 1)));
       let node: AudioNode = input;
@@ -259,6 +290,7 @@ export class AudioGraph implements VoiceSink, VoiceHost {
         node = node.connect(sat);
       }
       if (ch === 'bass') node = node.connect((this.bassPostDrive = keep(gainNode(ctx, 1))));
+      if (ch === 'chords') node = node.connect(this.chordEntryGain);
       if (cfg.lowCutHz[ch] > 0) node = node.connect(keep(biquad(ctx, 'highpass', cfg.lowCutHz[ch])));
       if (cfg.mix.pan[ch] !== 0) {
         const pan = keep(ctx.createStereoPanner());
@@ -293,6 +325,8 @@ export class AudioGraph implements VoiceSink, VoiceHost {
     this.cutoff = keep(ctx.createConstantSource());
     this.cutoff.offset.value = chordCutoffHz(this.controls.chordCutoff, cfg.chordCutoff);
     this.cutoff.start();
+    this.chordCutoff = keep(gainNode(ctx, 1));
+    this.cutoff.connect(this.chordCutoff);
 
     if (opts.meters) {
       const mk = (src: AudioNode): AnalyserNode[] => {
@@ -481,17 +515,12 @@ export class AudioGraph implements VoiceSink, VoiceHost {
       this.lastBass = this.track(playBass(this, this.channelIn.bass, p, e.note, e.velocity, t, durationSec, this.config.bassHarmonics, this.bassPostDrive), 'bass');
       return;
     }
-    const p = findPatch('chords', this.patches.chords);
-    const env = chordEnvelope(this.controls.stabPad, p);
-    const cv = playChordNote(this, this.channelIn.chords, p, this.cutoff, e.note, e.velocity, t, env, this.controls.stabPad, t + durationSec, this.random);
-    this.track(cv.voice, 'chord');
+    this.track(this.playChord(e, t, t + durationSec).voice, 'chord');
   }
 
   noteOn(e: NoteOnEvent, t: number): void {
     if (e.layer === 'chords') {
-      const p = findPatch('chords', this.patches.chords);
-      const env = chordEnvelope(this.controls.stabPad, p);
-      const cv = playChordNote(this, this.channelIn.chords, p, this.cutoff, e.note, e.velocity, t, env, this.controls.stabPad, null, this.random);
+      const cv = this.playChord(e, t, null);
       this.track(cv.voice, 'pad');
       this.heldChords.get(e.voice)?.release(t);
       this.heldChords.set(e.voice, cv);
@@ -511,7 +540,7 @@ export class AudioGraph implements VoiceSink, VoiceHost {
 
   noteOff(e: NoteOffEvent, t: number): void {
     if (e.layer === 'chords') {
-      this.heldChords.get(e.voice)?.release(t);
+      this.heldChords.get(e.voice)?.release(t, e.quick ? this.config.chordEntry.quickReleaseTauSec : undefined);
       this.heldChords.delete(e.voice);
       return;
     }
@@ -522,7 +551,50 @@ export class AudioGraph implements VoiceSink, VoiceHost {
     }
   }
 
+  /**
+   * One chord note (stab or held). Starts the entry ramp when the note
+   * carries one, and is darker and softer the lower the cutoff it starts
+   * under (chordDark; the entry ramp's lower cutoff counts).
+   */
+  private playChord(e: NoteEvent | NoteOnEvent, t: number, endTime: number | null): ChordVoice {
+    const cfg = this.config;
+    if (e.entryBeats !== undefined) this.startChordEntry(t, beatsToSeconds(e.entryBeats, this.controls.bpm));
+    const p = findPatch('chords', this.patches.chords);
+    // A swell plays as a pad whatever stabPad says: it may become the bar's pad.
+    const stabPad = e.kind === 'noteOn' && e.swell ? 1 : this.controls.stabPad;
+    const x = scaledCutoffControl(this.controls.chordCutoff, this.chordEntryAt(t).cutoffScale, cfg.chordCutoff);
+    const dark = chordDarkness(x, cfg.chordDark);
+    const env = darkenChordEnvelope(chordEnvelope(stabPad, p), dark, cfg.chordDark);
+    const transient = chordTransientScale(dark, cfg.chordDark);
+    return playChordNote(this, this.channelIn.chords, p, this.chordCutoff, e.note, e.velocity, t, env, stabPad, endTime, this.random, transient);
+  }
+
+  /** The entry ramp's values at audio time t (unity outside a ramp). */
+  private chordEntryAt(t: number): { gain: number; cutoffScale: number } {
+    const r = this.chordEntry;
+    if (!r || t >= r.start + r.durSec) return { gain: 1, cutoffScale: 1 };
+    return entryRampAt(r.durSec > 0 ? (t - r.start) / r.durSec : 1, this.config.chordEntry, r.octaves);
+  }
+
+  /** Run the entry ramp from audio time t (once per entry: every note of the entry's first chord calls it). */
+  private startChordEntry(t: number, durSec: number): void {
+    if (this.chordEntry && Math.abs(this.chordEntry.start - t) < 1e-6) return;
+    const cfg = this.config;
+    // Move to the start values just before t (only release tails are sounding; nothing is late for it).
+    const from = Math.max(this.ctx.currentTime, t - ENTRY_RESET_SEC);
+    const held = this.chordEntryAt(from);
+    const octaves = entryCutoffOctaves(this.controls.chordCutoff, cfg.chordEntry, cfg.chordCutoff);
+    this.chordEntry = { start: t, durSec, octaves };
+    const pts = entryRampPoints(durSec, cfg.chordEntry, octaves);
+    rampFrom(this.chordEntryGain.gain, from, held.gain, pts.map((q) => ({ time: t + q.time, value: q.gain })));
+    rampFrom(this.chordCutoff.gain, from, held.cutoffScale, pts.map((q) => ({ time: t + q.time, value: q.cutoffScale })));
+  }
+
   stopAll(t: number): void {
+    const held = this.chordEntryAt(t);
+    this.chordEntry = null;
+    rampFrom(this.chordEntryGain.gain, t, held.gain, [{ time: t + 0.05, value: 1 }]);
+    rampFrom(this.chordCutoff.gain, t, held.cutoffScale, [{ time: t + 0.05, value: 1 }]);
     for (const v of [...this.live]) {
       if (v.start >= t) v.kill(t, this.config.killTauSec);
       else if (v.tag === 'kick' || v.tag === 'clap' || v.tag === 'hatClosed' || v.tag === 'perc' || v.tag === 'shaker') continue;

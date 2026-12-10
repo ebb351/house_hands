@@ -1,8 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_AUDIO_CONFIG as CFG } from './config';
+import { DEFAULT_MUSIC_CONFIG } from '../music/config';
+import { beatsToSeconds } from '../music/time';
 import {
   chordCutoffHz,
+  chordDarkness,
   chordEnvelope,
+  chordTransientScale,
+  darkenChordEnvelope,
+  entryCutoffOctaves,
+  entryRampAt,
+  entryRampPoints,
+  scaledCutoffControl,
   dbToGain,
   delayTimeSec,
   djFilterParams,
@@ -16,7 +25,7 @@ import {
   velocityGain,
   velocityHz,
 } from './mapping';
-import { DEEP_STAB } from './patches';
+import { DEEP_STAB, PATCHES } from './patches';
 
 describe('unit conversions', () => {
   it('converts dB and MIDI', () => {
@@ -177,6 +186,117 @@ describe('chordEnvelope', () => {
       expect(e.filterEnvCents).toBeLessThan(prev.filterEnvCents);
       prev = e;
     }
+  });
+});
+
+describe('chord entry ramp', () => {
+  const e = CFG.chordEntry;
+  it('rises from the start level and the lowered cutoff to unity, never falling', () => {
+    expect(gainToDb(entryRampAt(0, e).gain)).toBeCloseTo(e.startDb, 9);
+    expect(entryRampAt(0, e).cutoffScale).toBeCloseTo(Math.pow(2, -e.cutoffOctaves), 9);
+    expect(entryRampAt(1, e)).toEqual({ gain: 1, cutoffScale: 1 });
+    expect(entryRampAt(2, e)).toEqual(entryRampAt(1, e));
+    let prev = entryRampAt(-1, e);
+    for (let p = 0; p <= 1.0001; p += 0.05) {
+      const r = entryRampAt(p, e);
+      expect(r.gain).toBeGreaterThanOrEqual(prev.gain);
+      expect(r.cutoffScale).toBeGreaterThanOrEqual(prev.cutoffScale);
+      prev = r;
+    }
+    // A real entry: quiet and dark at the start, clearly so.
+    expect(e.startDb).toBeLessThanOrEqual(-9);
+    expect(e.cutoffOctaves).toBeGreaterThanOrEqual(1);
+  });
+
+  it('shape 1 is straight in dB and octaves; a larger shape starts slower', () => {
+    const lin = { ...e, shape: 1 };
+    expect(gainToDb(entryRampAt(0.5, lin).gain)).toBeCloseTo(e.startDb / 2, 9);
+    expect(Math.log2(entryRampAt(0.5, lin).cutoffScale)).toBeCloseTo(-e.cutoffOctaves / 2, 9);
+    expect(entryRampAt(0.3, { ...e, shape: 2 }).gain).toBeLessThan(entryRampAt(0.3, lin).gain);
+  });
+
+  it('points: from 0 to the duration, first at the start values, last at unity', () => {
+    const pts = entryRampPoints(1.5, e, e.cutoffOctaves, 12);
+    expect(pts).toHaveLength(13);
+    expect(pts[0]).toEqual({ time: 0, ...entryRampAt(0, e) });
+    expect(pts[12]).toEqual({ time: 1.5, gain: 1, cutoffScale: 1 });
+    for (let i = 1; i < pts.length; i++) expect(pts[i]!.time).toBeGreaterThan(pts[i - 1]!.time);
+  });
+
+  it('the cutoff ramp stops at the floor: none at the darkest hand position, all of it at the default cutoff', () => {
+    const c = CFG.chordCutoff;
+    expect(entryCutoffOctaves(0.1, e, c)).toBe(0);
+    expect(entryCutoffOctaves(e.floorCutoff, e, c)).toBe(0);
+    expect(entryCutoffOctaves(0.6, e, c)).toBe(e.cutoffOctaves);
+    // In between, the ramp's start lands exactly on the floor's cutoff.
+    const x = 0.25;
+    const oct = entryCutoffOctaves(x, e, c);
+    expect(oct).toBeGreaterThan(0);
+    expect(oct).toBeLessThan(e.cutoffOctaves);
+    expect(chordCutoffHz(x, c) * entryRampAt(0, e, oct).cutoffScale).toBeCloseTo(chordCutoffHz(e.floorCutoff, c), 6);
+  });
+
+  it('the minimum entry lasts about two beats or more at every tempo', () => {
+    const beats = DEFAULT_MUSIC_CONFIG.chords.entryBeats;
+    expect(beats).toBeGreaterThanOrEqual(2);
+    // Even at the fastest tempo the ramp is close to a second long.
+    expect(beatsToSeconds(beats, DEFAULT_MUSIC_CONFIG.tempo.maxBpm)).toBeGreaterThan(0.85);
+  });
+});
+
+describe('dark chords', () => {
+  const d = CFG.chordDark;
+  it('darkness: 0 above the lower third of the control, 1 at the bottom of the right hand, smooth between', () => {
+    expect(chordDarkness(1, d)).toBe(0);
+    expect(chordDarkness(0.6, d)).toBe(0); // the default cutoff
+    expect(chordDarkness(d.fromCutoff, d)).toBe(0);
+    expect(chordDarkness(0.1, d)).toBe(1); // the right hand's lowest (mapping table)
+    expect(chordDarkness(0, d)).toBe(1);
+    expect(d.fromCutoff).toBeGreaterThan(0.3);
+    expect(d.fromCutoff).toBeLessThan(0.4);
+    // No step anywhere: small control changes give small darkness changes, and it only rises as the control falls.
+    // (Smoothstep's steepest slope is 1.5 / the span.)
+    const dx = 0.005;
+    let prev = 0;
+    for (let x = 1; x >= 0; x -= dx) {
+      const k = chordDarkness(x, d);
+      expect(k).toBeGreaterThanOrEqual(prev);
+      expect(k - prev).toBeLessThanOrEqual((1.5 * dx) / (d.fromCutoff - d.fullCutoff) + 1e-9);
+      prev = k;
+    }
+  });
+
+  it('the entry ramp counts: a lower cutoff multiplier is a lower control value', () => {
+    const c = CFG.chordCutoff;
+    expect(scaledCutoffControl(0.6, 1, c)).toBeCloseTo(0.6, 12);
+    const x = scaledCutoffControl(0.6, 0.25, c);
+    expect(chordCutoffHz(x, c)).toBeCloseTo(chordCutoffHz(0.6, c) * 0.25, 6);
+    expect(chordDarkness(x, d)).toBeGreaterThan(0);
+  });
+
+  it('fully dark: the filter envelope is nearly gone and the attack is 10 ms or more, on every chord patch', () => {
+    for (const p of PATCHES.chords) {
+      for (const stabPad of [0, 0.5, 1]) {
+        const env = chordEnvelope(stabPad, p);
+        const dark = darkenChordEnvelope(env, 1, d);
+        expect(dark.filterEnvCents).toBeLessThanOrEqual(env.filterEnvCents * 0.15);
+        // 10-90% rise of an exponential attack = 2.2 tau.
+        expect(2.2 * dark.attackTauSec).toBeGreaterThanOrEqual(0.01);
+        expect(dark.attackTauSec).toBeGreaterThanOrEqual(env.attackTauSec);
+        expect({ ...dark, filterEnvCents: 0, attackTauSec: 0 }).toEqual({ ...env, filterEnvCents: 0, attackTauSec: 0 });
+      }
+    }
+    expect(darkenChordEnvelope(DEEP_STAB.stab, 0, d)).toEqual(DEEP_STAB.stab);
+    expect(chordTransientScale(0, d)).toBe(1);
+    expect(chordTransientScale(1, d)).toBeCloseTo(d.transientScale, 12);
+  });
+
+  it('in between it moves smoothly: half dark is between the two ends', () => {
+    const half = darkenChordEnvelope(DEEP_STAB.stab, 0.5, d);
+    expect(half.filterEnvCents).toBeLessThan(DEEP_STAB.stab.filterEnvCents);
+    expect(half.filterEnvCents).toBeGreaterThan(DEEP_STAB.stab.filterEnvCents * d.filterEnvScale);
+    expect(half.attackTauSec).toBeGreaterThan(DEEP_STAB.stab.attackTauSec);
+    expect(half.attackTauSec).toBeLessThan(d.attackTauSec);
   });
 });
 

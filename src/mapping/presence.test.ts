@@ -5,7 +5,9 @@
 
 import { describe, expect, it } from 'vitest';
 import type { FeatureFrame } from '../features/types';
+import { DEFAULT_MUSIC_CONFIG } from '../music/config';
 import type { MusicControls } from '../music/controls';
+import { Sequencer } from '../music/sequencer';
 import { DEFAULT_MAPPING_CONFIG as CFG } from './config';
 import { Mapper } from './mapper';
 import { FakeEngine } from './testing/harness';
@@ -180,6 +182,26 @@ describe('right hand decay (transport running)', () => {
     s.runTo(16 + CFG.decay.right.tailSteps + 0.1, () => s.frame(null, null));
     expect(s.last().hands.right.state).toBe('absent');
     expect(s.engine.controls).toMatchObject(CFG.rest.right);
+  });
+});
+
+describe('right hand returning after its decay', () => {
+  it('the chords come back through a swell from the step the pose reappears, then play from the bar line', () => {
+    const s = sim();
+    const play = () => s.frame(null, { fingers: 'IM', x: 0.9, y: 0.4 });
+    s.runTo(2.5, play);
+    s.runTo(26, () => s.frame(null, null));
+    s.runTo(40, play);
+    const seq = new Sequencer();
+    const steps = s.atStep.slice(0, 40).map((c, i) => seq.advance(i, c));
+    expect(steps[16]!.status.chord).toBeNull();
+    const back = s.atStep.findIndex((c, i) => i >= 16 && c.pose !== 0);
+    expect(back).toBeGreaterThan(24);
+    expect(back).toBeLessThanOrEqual(32 - DEFAULT_MUSIC_CONFIG.chords.swellMinSteps);
+    const swell = steps[back]!.events.filter((e) => e.kind === 'noteOn' && e.layer === 'chords');
+    expect(swell.length).toBeGreaterThan(0);
+    expect(swell.every((e) => e.kind === 'noteOn' && e.swell && e.entryBeats !== undefined)).toBe(true);
+    expect(steps[32]!.status.chord?.pose).toBe(3);
   });
 });
 

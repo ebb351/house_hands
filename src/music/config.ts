@@ -119,6 +119,21 @@ export interface MusicConfig {
   chords: {
     /** Velocity multiplier on the chord rhythm velocities. */
     gain: number;
+    /**
+     * Entry from rest: a pose formed mid-bar while the chords rest starts a
+     * swell (a held pad of the queued chord, fading in) on that step, if at
+     * least this many steps are left before the bar line. With fewer, the
+     * entry starts on the bar line (a swell that short is only a smear).
+     */
+    swellMinSteps: number;
+    /**
+     * Entry from rest: the chords' level and brightness ramp up over at least
+     * this many beats from the swell's start (or from the bar's first notes),
+     * and over the whole swell when it is longer. So a pose formed just before
+     * the bar line keeps opening through the first beats, and one formed early
+     * has finished rising when beat 1 lands.
+     */
+    entryBeats: number;
   };
   lead: {
     /** The lead scale is every lead-pentatonic note from lowNote to highNote (MIDI). 67 = G4, 91 = G6. */
@@ -171,7 +186,7 @@ export const DEFAULT_MUSIC_CONFIG: MusicConfig = {
     lowIntervalNote: 57,
     lowIntervalMin: 3,
   },
-  chords: { gain: 1 },
+  chords: { gain: 1, swellMinSteps: 4, entryBeats: 2 },
   lead: {
     lowNote: 67,
     highNote: 91,

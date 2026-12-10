@@ -57,6 +57,12 @@ export interface NoteEvent extends EventBase {
   velocity: number;
   /** Sounding length in beats. */
   duration: number;
+  /**
+   * Chords entering from rest (see chordPart.ts), on the first notes of the
+   * entry only: from this note's time the chords' level and brightness ramp
+   * up over this many beats (the audio layer shapes the ramp). Absent otherwise.
+   */
+  entryBeats?: number;
 }
 
 /**
@@ -79,6 +85,15 @@ export interface NoteOnEvent extends EventBase {
   legato: boolean;
   /** MIDI note the glide starts from (the replaced lead note), else null. */
   glideFrom: number | null;
+  /** Chords: as NoteEvent.entryBeats. */
+  entryBeats?: number;
+  /**
+   * Chords: a swell note, held from the step a pose appeared mid-bar while
+   * the chords rested and fading in towards the bar line (chordPart.ts). Play
+   * it as a pad whatever stabPad says: it becomes the bar's pad when the
+   * bar's rhythm is the pad.
+   */
+  swell?: boolean;
 }
 
 export interface NoteOffEvent extends EventBase {
@@ -93,6 +108,8 @@ export interface NoteOffEvent extends EventBase {
    * (in the same step's events, after this one): a mono voice should not release.
    */
   legato: boolean;
+  /** Chords: let go faster than the patch's release (a swell dropped for a fist, another chord, or a stab rhythm). */
+  quick?: boolean;
 }
 
 export type MusicEvent = DrumHit | NoteEvent | NoteOnEvent | NoteOffEvent;

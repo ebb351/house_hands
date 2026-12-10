@@ -9,7 +9,10 @@
 // - the pose is read: 1..15 picks the bar's chord (and harmonic context), 0
 //   rests the chords for the bar while the context stays on the last chord.
 //   Before any pose the context is the home chord (pose 1). Poses held only
-//   between bar lines have no effect;
+//   between bar lines do not change the chord, with one exception: while the
+//   chords rest, a pose formed mid-bar swells in towards the bar line
+//   (chordPart.ts, "Entry from rest"); the bar's chord still comes from the
+//   bar line;
 // - the voicing is made (voice-led from the previous one, at the current
 //   voicing height) and the chord rhythm is read from stabPad;
 // - held pads continue or are released, and a held lead note that left the
@@ -175,11 +178,7 @@ export class Sequencer {
       this.context = chordForPose(this.key, this.mood, this.colour, this.contextPose);
       this.playing = c.pose !== 0 ? this.context : null;
       if (this.playing) {
-        this.voicing = voiceChord(
-          this.playing.chord,
-          { height: c.voicingHeight, style: this.playing.voicing, registerShift: this.playing.registerShift, previous: this.lastVoicing },
-          this.config,
-        );
+        this.voicing = this.voice(this.playing, c.voicingHeight);
         this.lastVoicing = this.voicing;
       } else {
         this.voicing = [];
@@ -221,6 +220,14 @@ export class Sequencer {
     }
 
     // --- chords ---
+    if (!this.playing) {
+      // Resting: a pose formed mid-bar swells in towards the bar line, voiced exactly as the bar line
+      // will voice it (same controls, voice-led from lastVoicing, which the swell leaves alone). Not
+      // across a key or mood change queued for the bar line: the swell must fit the bar it sounds in.
+      const sameScale = c.key === this.key && asMood(c.mood) === this.mood;
+      const queued = c.pose !== 0 && sameScale ? chordForPose(c.key, c.mood, c.colour, c.pose) : null;
+      events.push(...this.chords.swell(step, queued ? this.voice(queued, c.voicingHeight) : null, c.swing));
+    }
     events.push(...this.chords.stepEvents(step, c.swing));
 
     // --- lead ---
@@ -269,6 +276,11 @@ export class Sequencer {
     };
     this.lastStatus = status;
     return { events, status };
+  }
+
+  /** The voicing of `chord` at `height`, voice-led from the last bar's voicing. */
+  private voice(chord: PoseChord, height: number): number[] {
+    return voiceChord(chord.chord, { height, style: chord.voicing, registerShift: chord.registerShift, previous: this.lastVoicing }, this.config);
   }
 }
 

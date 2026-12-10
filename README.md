@@ -43,9 +43,9 @@ The left hand runs the groove, the right hand runs the harmony. Every control is
 
 | Gesture | What it does |
 |---|---|
-| Chord pose (which of index, middle, ring, pinky are up) | Picks the chord, which lands on the next bar. A fist rests the chords. |
+| Chord pose (which of index, middle, ring, pinky are up) | Picks the chord, which lands on the next bar. A fist rests the chords. Coming from a fist, the chord swells in quietly from the moment you form the pose (see Tips). |
 | Height | How high the chord is voiced |
-| Left ↔ right | Chord brightness (filter) |
+| Left ↔ right | Chord brightness (filter). The far left also softens every hit (no bright click at the start of a chord). |
 | Roll | Short stabs ↔ held pad |
 | Distance from the camera | Reverb and delay (further away = more) |
 | Thumb out | Plays the lead; height picks the note while the thumb is out |
@@ -104,6 +104,7 @@ The chord poses are recognised by comparing your fingers with stored examples, a
 
 - Sit so both hands fit in the picture at a comfortable height, with even light on them.
 - Chords change on the bar line, so form the pose a little early.
+- Bringing the chords in from a fist: form the pose early in the bar and the chord swells in, darker and quieter, and arrives in full on beat 1. Form it at the last moment and it comes in on beat 1 quietly, then opens up over the first two beats. Close the fist again before the bar line to tease a chord without playing it.
 - Try the patterns from a fist first: add one finger at a time on the left hand to bring the groove in.
 
 ## Development
