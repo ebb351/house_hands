@@ -4,7 +4,7 @@ import type { ScheduledEventRecord } from '../audio/engine';
 import { sidechainGainAt } from '../audio/mapping';
 import { defaultMixer, updateStrip } from '../audio/mixer';
 import { defaultControls, type MusicControls } from '../music/controls';
-import { leadNotes } from '../music/lead';
+import { DEFAULT_MUSIC_CONFIG } from '../music/config';
 import { FILLS } from '../music/patterns';
 import { Sequencer } from '../music/sequencer';
 import type { DrumLayer, SequencerStatus } from '../music/types';
@@ -245,7 +245,7 @@ describe('mixer and rest', () => {
   });
 });
 
-describe('bass and lead', () => {
+describe('bass and riff (lead)', () => {
   it("bass: a deep shade of the bass note's own fifths colour on the bottom edge", () => {
     const f = model([stab(1, 0.4, 36 + 8, 1, 'bass')]).update(input(1.05)); // A♭ in F
     const g = bySource(f, 'bass')[0]!;
@@ -255,13 +255,15 @@ describe('bass and lead', () => {
     expect(g.colour.h).toBeCloseTo(positionHue(fifthsPosition(8, 5)), 6);
   });
 
-  it('lead: a light tint of its note colour on the right edge, height from pitch over the lead range', () => {
-    const notes = leadNotes(5, 1);
-    const lo = notes[0]!;
-    const hi = notes[notes.length - 1]!;
-    expect(leadY(lo, 5, 1)).toBeCloseTo(CFG.lead.yLow, 6);
-    expect(leadY(hi, 5, 1)).toBeCloseTo(CFG.lead.yHigh, 6);
-    for (let i = 1; i < notes.length; i++) expect(leadY(notes[i]!, 5, 1)).toBeLessThan(leadY(notes[i - 1]!, 5, 1));
+  it('riff: a light tint of its note colour on the right edge, height from pitch over the riff register', () => {
+    const r = DEFAULT_MUSIC_CONFIG.riff;
+    const lo = r.floorLow;
+    const hi = r.floorHigh + 12;
+    expect(leadY(lo)).toBeCloseTo(CFG.lead.yLow, 6);
+    expect(leadY(hi)).toBeCloseTo(CFG.lead.yHigh, 6);
+    expect(leadY(lo - 5)).toBeCloseTo(CFG.lead.yLow, 6);
+    expect(leadY(hi + 5)).toBeCloseTo(CFG.lead.yHigh, 6);
+    for (let n = lo + 1; n <= hi; n++) expect(leadY(n)).toBeLessThan(leadY(n - 1));
 
     const f = model([on(1, 4, hi, 'lead')]).update(input(1.1));
     const g = bySource(f, 'lead')[0] as Extract<Glow, { kind: 'spot' }>;
@@ -271,19 +273,18 @@ describe('bass and lead', () => {
     expect(g.colour.h).toBeCloseTo(positionHue(fifthsPosition(hi, 5)), 6);
   });
 
-  it('lead follows a legato glide without a new attack, and goes dark after its noteOff', () => {
-    const notes = leadNotes(5, 1);
-    const a = notes[2]!;
-    const b = notes[8]!;
+  it('riff follows a legato glide without a new attack, and goes dark after its noteOff', () => {
+    const a = 68;
+    const b = 84;
     const m = model([on(1, 1, a, 'lead'), off(2, 1, a, 'lead', true), on(2, 2, b, 'lead', a), off(3, 2, b, 'lead')]);
     const y = (t: number): number => (bySource(m.update(input(t)), 'lead')[0] as Extract<Glow, { kind: 'spot' }>).y;
     const y0 = y(1.9);
     const y1 = y(2.02);
     const y2 = y(2.6);
-    expect(y0).toBeCloseTo(leadY(a, 5, 1), 6);
+    expect(y0).toBeCloseTo(leadY(a), 6);
     expect(y1).toBeLessThan(y0);
     expect(y1).toBeGreaterThan(y2);
-    expect(y2).toBeCloseTo(leadY(b, 5, 1), 3);
+    expect(y2).toBeCloseTo(leadY(b), 3);
     expect(m.update(input(2.02)).levels.lead).toBeGreaterThan(0.9);
     expect(m.update(input(4)).levels.lead).toBeLessThan(0.01);
   });
@@ -408,7 +409,7 @@ describe('flash safety (real sequencer, maximum settings)', () => {
       let kickTimes = 0;
       for (let i = 0; i < 240 * 10; i++) {
         if (i === 240 * 5) r.triggerFill();
-        if (i % 120 === 0) r.setControls({ leadHeight: (i / 120) % 3 === 0 ? 0.1 : (i / 120) % 3 === 1 ? 0.9 : 0.5, pose: i % 480 === 0 ? 15 : 7 });
+        if (i % 120 === 0) r.setControls({ riffDensity: (i / 120) % 3 === 0 ? 0.1 : (i / 120) % 3 === 1 ? 0.9 : 0.5, pose: i % 480 === 0 ? 15 : 7 });
         const f = r.step(dt);
         const total = frameCoverage(f, aspect);
         expect(total).toBeLessThanOrEqual(CFG.flash.maxCoverage);

@@ -34,7 +34,7 @@ export interface MappingConfig {
    * start state): every control the hand's table rows drive.
    */
   rest: Record<Slot, TargetValues>;
-  /** Written when the keyboard override goes on (nothing would hold a hand-played lead). */
+  /** Written when the keyboard override goes on (a riff the thumb started stops with the hand's control). */
   releaseOnOverride: TargetValues;
 }
 
@@ -49,7 +49,7 @@ export const DEFAULT_MAPPING_CONFIG: MappingConfig = {
       sweep: { grooveFilter: -0.75 },
       tailSteps: 0,
     },
-    // Lead stops at once; the last chord plays to the bar line while its filter closes and the send opens,
+    // Riff stops at once; the last chord plays to the bar line while its filter closes and the send opens,
     // chords rest from the bar line, and the reverb / delay tail rings for half a bar before the rest values return.
     right: {
       immediate: { leadOn: false },
@@ -73,7 +73,7 @@ export const DEFAULT_MAPPING_CONFIG: MappingConfig = {
       grooveFilter: 0,
     },
     // The core's defaults for the continuous controls (src/music/controls.ts); pose 0 = chords rest.
-    right: { pose: 0, voicingHeight: 0.5, chordCutoff: 0.6, stabPad: 0.3, send: 0.3, leadOn: false, leadHeight: 0.5 },
+    right: { pose: 0, voicingHeight: 0.5, chordCutoff: 0.6, stabPad: 0.3, send: 0.3, leadOn: false, riffDensity: 0.5 },
   },
   releaseOnOverride: { leadOn: false },
 };

@@ -26,11 +26,12 @@ import type { MapperOutput, TransportInfo } from './types';
 const row = <T extends RangeRow | ZoneRow>(target: string): T => DEFAULT_TABLE.find((r) => r.target === target) as T;
 
 describe('tuning rows', () => {
-  it('lists every range row and the zones row, in table order, with plain labels', () => {
+  it('lists every range row and the zones rows, in table order, with plain labels', () => {
     const rows = tuningRows();
-    expect(rows.map((r) => r.target)).toEqual(['intensity', 'variant', 'grooveFilter', 'voicingHeight', 'chordCutoff', 'stabPad', 'send', 'leadHeight']);
+    expect(rows.map((r) => r.target)).toEqual(['intensity', 'variant', 'grooveFilter', 'voicingHeight', 'chordCutoff', 'stabPad', 'send', 'riffDensity']);
     expect(rows.find((r) => r.target === 'grooveFilter')).toMatchObject({ deadZone: true, label: 'left hand roll → groove filter', invert: true });
     expect(rows.find((r) => r.target === 'variant')).toMatchObject({ kind: 'zones', invert: false, out: null, deadZone: false });
+    expect(rows.find((r) => r.target === 'riffDensity')).toMatchObject({ kind: 'zones', hand: 'right', label: 'right hand height → riff density' });
     // Output tunable only where the default row limits it.
     expect(rows.filter((r) => r.out).map((r) => r.target)).toEqual(['chordCutoff', 'send']);
     for (const r of rows) expect(r.label).not.toMatch(/undefined|curve|row/);

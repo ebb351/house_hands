@@ -240,10 +240,6 @@ export class Mapper {
     const values: Record<string, number | boolean> = {};
     for (const row of this.table) {
       if (row.hand !== slot || row.kind === 'event') continue;
-      if (row.onlyWhile && BOOL_FEATURES[row.onlyWhile.feature](h) !== row.onlyWhile.is) {
-        rt.memory.delete(row);
-        continue;
-      }
       switch (row.kind) {
         case 'switch':
           values[row.target] = BOOL_FEATURES[row.feature](h);
@@ -357,7 +353,7 @@ export class Mapper {
   }
 }
 
-/** The rest values of both hands as one patch: the camera app's start state (kick only, chords resting, lead off). */
+/** The rest values of both hands as one patch: the camera app's start state (kick only, chords resting, riff off). */
 export function restPatch(config: MappingConfig = DEFAULT_MAPPING_CONFIG): ControlsPatch {
   return mergePatches(patchFromValues(config.rest.left), patchFromValues(config.rest.right)) ?? {};
 }

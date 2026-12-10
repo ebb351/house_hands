@@ -19,8 +19,8 @@
 //   stepSec += secondsPerStep(controls.bpm); step++;
 //   // fill: seq.triggerFill() (random pick; triggerFill(i) forces FILLS[i]);  stop: schedule seq.releaseAll(step, swing), then seq.reset().
 //
-// HUD / panel: status (bar, beat, chord, queued chord, layers, voicing, lead
-// note, fill) comes with every step; queuedChord(controls) works any time.
+// HUD / panel: status (bar, beat, chord, queued chord, layers, voicing, riff
+// note and motif, fill) comes with every step; queuedChord(controls) works any time.
 
 export { DEFAULT_MUSIC_CONFIG, makeMusicConfig } from './config';
 export type { MusicConfig, MusicConfigOverrides } from './config';
@@ -67,9 +67,9 @@ export type { Chord, ChordColour, Mood, MoodId } from './theory';
 
 export { CHORD_TABLE, poseFamily } from './chordTable';
 export { voiceChord } from './voicing';
-export { leadNotes } from './lead';
-export { CHORD_RHYTHMS, DRUM_VARIANTS, BASS_VARIANTS, FILLS } from './patterns';
-export type { DrumFill } from './patterns';
+export { RIFF_DENSITY_LABELS, riffArticulation, riffDensityValue, riffDensityZone } from './riff';
+export { CHORD_RHYTHMS, DRUM_VARIANTS, BASS_VARIANTS, FILLS, RIFF_ARTICULATIONS, RIFF_MOTIFS } from './patterns';
+export type { DrumFill, RiffArticulation, RiffMotif } from './patterns';
 
 export { DRUM_LAYERS, LAYERS } from './types';
 export type {

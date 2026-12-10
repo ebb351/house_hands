@@ -122,7 +122,7 @@ export interface LightConfig {
     chroma: number;
     alpha: number;
     radius: number;
-    /** y of the lowest and highest lead note. */
+    /** y of the lowest and highest riff note (model.ts leadY). */
     yLow: number;
     yHigh: number;
     attackSec: number;

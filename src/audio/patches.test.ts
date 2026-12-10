@@ -38,12 +38,12 @@ describe('patch lists', () => {
   it('has the phase 6 list: 4 bass, 4 chords, 3 lead, 3 per drum', () => {
     expect(PATCHES.bass.map((p) => p.id)).toEqual(['deep', 'sub', 'fmOrgan', 'rubber']);
     expect(PATCHES.chords.map((p) => p.id)).toEqual(['deepStab', 'fmKeys', 'organ', 'warmPad']);
-    expect(PATCHES.lead.map((p) => p.id)).toEqual(['soft', 'pluck', 'bell']);
+    expect(PATCHES.lead.map((p) => p.id)).toEqual(['pluck', 'soft', 'bell']);
     for (const d of DRUM_KINDS) expect(PATCHES[d], d).toHaveLength(3);
   });
 
-  it('keeps the phase 3 ids as defaults', () => {
-    expect(defaultPatchSelection()).toEqual({ kick: 'deep', clap: 'house', hats: 'metal', perc: 'house', shaker: 'soft', bass: 'deep', chords: 'deepStab', lead: 'soft' });
+  it('keeps the phase 3 ids as defaults, except the riff (lead), which defaults to the pluck', () => {
+    expect(defaultPatchSelection()).toEqual({ kick: 'deep', clap: 'house', hats: 'metal', perc: 'house', shaker: 'soft', bass: 'deep', chords: 'deepStab', lead: 'pluck' });
   });
 
   it('findPatch falls back to the default; patchOptions lists ids and labels', () => {
@@ -76,7 +76,7 @@ describe('patch lists', () => {
     }
   });
 
-  it('lead legato: the soft lead glides, plucked and struck sounds retrigger', () => {
+  it('riff legato hand-overs: the soft lead glides, plucked and struck sounds retrigger', () => {
     expect(SOFT_LEAD.legato).toBe('glide');
     expect(findPatch('lead', 'pluck').legato).toBe('retrigger');
     expect(findPatch('lead', 'bell').legato).toBe('retrigger');

@@ -61,8 +61,9 @@ export interface NoteEvent extends EventBase {
 
 /**
  * Start of a held note whose end is not known yet: held chord pads and the
- * lead. Every noteOn is later followed by exactly one noteOff with the same
- * `voice` (or released by Sequencer.releaseAll when the transport stops).
+ * riff (which stops the moment the thumb goes in). Every noteOn is later
+ * followed by exactly one noteOff with the same `voice` (or released by
+ * Sequencer.releaseAll when the transport stops).
  */
 export interface NoteOnEvent extends EventBase {
   kind: 'noteOn';
@@ -72,12 +73,12 @@ export interface NoteOnEvent extends EventBase {
   note: number;
   velocity: number;
   /**
-   * Lead only. True = this note replaces the previous lead note at the same
-   * time without a new attack: a mono voice should keep its envelope and glide
-   * from `glideFrom` to `note`. False = a fresh attack.
+   * Lead only. True = this riff note takes over from the previous one, still
+   * sounding, at the same time: a mono voice should keep its envelope and
+   * glide from `glideFrom` to `note`. False = a fresh attack.
    */
   legato: boolean;
-  /** MIDI note the glide starts from (the replaced lead note), else null. */
+  /** MIDI note the glide starts from (the replaced riff note), else null. */
   glideFrom: number | null;
 }
 
@@ -135,16 +136,18 @@ export interface SequencerStatus {
   colour: number;
   /** Chord sounding in this bar; null while chords rest (fist). */
   chord: ChordInfo | null;
-  /** Harmonic context for bass and lead: the sounding chord, or the last one while resting (home chord before any pose). */
+  /** Harmonic context for bass and riff: the sounding chord, or the last one while resting (home chord before any pose). */
   context: ChordInfo;
   /** What the current pose would play at the next bar line (null = rest). Same as queuedChord(controls). */
   queued: ChordInfo | null;
-  /** Layers that are on at this step (kick always; chords while not resting; lead while a lead note sounds). */
+  /** Layers that are on at this step (kick always; chords while not resting; lead while the riff plays). */
   layers: Record<Layer, boolean>;
   /** MIDI notes of the current chord voicing, low to high; empty while resting. */
   voicing: readonly number[];
-  /** MIDI note of the sounding lead note, else null. */
+  /** MIDI note of the last riff note started in this bar while the riff plays, else null. */
   leadNote: number | null;
+  /** Name of the riff motif of this phrase (one of RIFF_MOTIFS), whether or not the riff plays. */
+  riffMotif: string;
   /** A manual fill is playing at this step. */
   fillActive: boolean;
   /** Name of the fill playing at this step (one of FILLS), null when none. */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultControls } from '../music/controls';
 import { queuedChord } from '../music/harmony';
-import { leadNotes } from '../music/lead';
+import { riffDensityZone } from '../music/riff';
 import { VARIANT_COUNT } from '../music/sequencer';
 import { ownedTargets } from '../mapping/table';
 import {
@@ -14,12 +14,7 @@ import {
   isTextEntry,
   KEY_BINDINGS,
   keyActionAllowed,
-  LEAD_KEYS,
-  LeadInput,
-  leadNoteForHeight,
-  leadSlotHeight,
   meterFill,
-  padHeight,
   poseGrid,
   swingPercent,
   variantIndex,
@@ -27,25 +22,28 @@ import {
 } from './model';
 
 describe('key bindings', () => {
-  it('has unique keys and covers the five layers, fill, four fingers, rest, transport and ten lead keys', () => {
+  it('has unique keys and covers the five layers, fill, four fingers, rest, transport, riff on / off and three densities', () => {
     const codes = KEY_BINDINGS.map((b) => b.code);
     expect(new Set(codes).size).toBe(codes.length);
     const layers = KEY_BINDINGS.flatMap((b) => (b.action.type === 'layer' ? [b.action.layer] : []));
     expect(layers.sort()).toEqual(['bass', 'clap', 'hats', 'perc', 'shaker']);
     const bits = KEY_BINDINGS.flatMap((b) => (b.action.type === 'poseBit' ? [b.action.bit] : []));
     expect(bits.sort()).toEqual([0, 1, 2, 3]);
-    expect(KEY_BINDINGS.filter((b) => b.action.type === 'lead')).toHaveLength(LEAD_KEYS);
-    for (const t of ['transport', 'fill', 'rest']) expect(KEY_BINDINGS.some((b) => b.action.type === t)).toBe(true);
+    const zones = KEY_BINDINGS.flatMap((b) => (b.action.type === 'riffDensity' ? [b.action.zone] : []));
+    expect(zones).toEqual([0, 1, 2]);
+    for (const t of ['transport', 'fill', 'rest', 'riff']) expect(KEY_BINDINGS.some((b) => b.action.type === t)).toBe(true);
   });
 
-  it('mirrors the hands: J K L ; are index..pinky, A S D F are shaker..hats, V is bass', () => {
+  it('mirrors the hands: J K L ; are index..pinky, A S D F are shaker..hats, V is bass, N is the riff (right thumb)', () => {
     expect(bindingForCode('KeyJ')?.action).toEqual({ type: 'poseBit', bit: 0 });
     expect(bindingForCode('Semicolon')?.action).toEqual({ type: 'poseBit', bit: 3 });
     expect(bindingForCode('KeyA')?.action).toEqual({ type: 'layer', layer: 'shaker' });
     expect(bindingForCode('KeyF')?.action).toEqual({ type: 'layer', layer: 'hats' });
     expect(bindingForCode('KeyV')?.action).toEqual({ type: 'layer', layer: 'bass' });
-    expect(bindingForCode('Digit1')?.action).toEqual({ type: 'lead', slot: 0 });
-    expect(bindingForCode('Digit0')?.action).toEqual({ type: 'lead', slot: 9 });
+    expect(bindingForCode('KeyN')?.action).toEqual({ type: 'riff' });
+    expect(bindingForCode('Digit1')?.action).toEqual({ type: 'riffDensity', zone: 0 });
+    expect(bindingForCode('Digit3')?.action).toEqual({ type: 'riffDensity', zone: 2 });
+    expect(bindingForCode('Digit0')).toBeNull();
     expect(bindingForCode('KeyQ')).toBeNull();
   });
 
@@ -71,7 +69,15 @@ describe('key bindings', () => {
     expect(seen).toEqual([...Array.from({ length: VARIANT_COUNT }, (_, i) => i), 0]);
     expect(controlsForAction(c, { type: 'transport' })).toBeNull();
     expect(controlsForAction(c, { type: 'fill' })).toBeNull();
-    expect(controlsForAction(c, { type: 'lead', slot: 2 })).toBeNull();
+  });
+
+  it('N toggles the riff; 1 2 3 set its density zone', () => {
+    const c = defaultControls();
+    expect(controlsForAction(c, { type: 'riff' })).toEqual({ leadOn: true });
+    expect(applyAction(applyAction(c, { type: 'riff' }), { type: 'riff' }).leadOn).toBe(false);
+    for (let zone = 0; zone < 3; zone++) expect(riffDensityZone(applyAction(c, { type: 'riffDensity', zone }).riffDensity)).toBe(zone);
+    expect(actionTargets({ type: 'riff' })).toEqual(['leadOn']);
+    expect(actionTargets({ type: 'riffDensity', zone: 1 })).toEqual(['riffDensity']);
   });
 
   it('variant values sit in the middle of their bucket', () => {
@@ -88,56 +94,6 @@ describe('key bindings', () => {
     expect(isTextEntry({ tagName: 'INPUT', type: 'range' })).toBe(false);
     expect(isTextEntry({ tagName: 'BUTTON' })).toBe(false);
     expect(isTextEntry(null)).toBe(false);
-  });
-});
-
-describe('lead input', () => {
-  it('lead keys sit at the middle of ten equal slices', () => {
-    expect(leadSlotHeight(0)).toBeCloseTo(0.05, 9);
-    expect(leadSlotHeight(9)).toBeCloseTo(0.95, 9);
-    expect(leadSlotHeight(42)).toBeCloseTo(0.95, 9);
-  });
-
-  it('every lead key plays a different, rising note in every mood', () => {
-    for (let mood = 0; mood < 4; mood++) {
-      const notes = Array.from({ length: LEAD_KEYS }, (_, i) => leadNoteForHeight({ key: 5, mood }, leadSlotHeight(i))?.note as number);
-      for (let i = 1; i < notes.length; i++) expect(notes[i]).toBeGreaterThan(notes[i - 1] as number);
-    }
-  });
-
-  it('key down = on, last pressed wins, releasing falls back, all up = off', () => {
-    const l = new LeadInput();
-    expect(l.press('k2', 0.25)).toEqual({ leadOn: true, leadHeight: 0.25 });
-    expect(l.press('k7', 0.75)).toEqual({ leadOn: true, leadHeight: 0.75 });
-    expect(l.release('k7')).toEqual({ leadOn: true, leadHeight: 0.25 });
-    expect(l.release('k7')).toBeNull();
-    expect(l.release('k2')).toEqual({ leadOn: false });
-    expect(l.active).toBe(false);
-  });
-
-  it('the pad follows the mouse while held', () => {
-    const l = new LeadInput();
-    expect(l.move('pad', 0.3)).toBeNull();
-    l.press('pad', 0.3);
-    expect(l.move('pad', 0.6)).toEqual({ leadOn: true, leadHeight: 0.6 });
-    expect(l.releaseAll()).toEqual({ leadOn: false });
-  });
-
-  it('pad height: top = 1, bottom = 0, clamped', () => {
-    expect(padHeight(100, 100, 200)).toBe(1);
-    expect(padHeight(300, 100, 200)).toBe(0);
-    expect(padHeight(200, 100, 200)).toBe(0.5);
-    expect(padHeight(0, 100, 200)).toBe(1);
-    expect(padHeight(999, 100, 200)).toBe(0);
-  });
-
-  it('shows the note a height selects, spelled for the key', () => {
-    const notes = leadNotes(5, 1);
-    expect(leadNoteForHeight({ key: 5, mood: 1 }, 0)?.note).toBe(notes[0]);
-    expect(leadNoteForHeight({ key: 5, mood: 1 }, 1)?.note).toBe(notes[notes.length - 1]);
-    // F minor pentatonic is written with flats: A♭, not G♯.
-    const names = notes.map((_, i) => leadNoteForHeight({ key: 5, mood: 1 }, (i + 0.5) / notes.length)?.name);
-    expect(names.some((n) => n?.startsWith('A♭'))).toBe(true);
   });
 });
 
@@ -201,13 +157,13 @@ describe('keys while hands own controls', () => {
     for (const b of KEY_BINDINGS) expect(keyActionAllowed(b.action, new Set()), b.code).toBe(true);
   });
 
-  it('left hand in frame: layer, fill, intensity and variant keys are ignored; chord, lead and transport keys work', () => {
+  it('left hand in frame: layer, fill, intensity and variant keys are ignored; chord, riff and transport keys work', () => {
     for (const code of ['KeyV', 'KeyF', 'KeyD', 'KeyS', 'KeyA', 'KeyG', 'KeyZ', 'KeyX', 'KeyC']) expect(keyActionAllowed(actionOf(code), left), code).toBe(false);
-    for (const code of ['KeyJ', 'KeyK', 'KeyL', 'Semicolon', 'KeyH', 'Digit1', 'Digit0', 'Space']) expect(keyActionAllowed(actionOf(code), left), code).toBe(true);
+    for (const code of ['KeyJ', 'KeyK', 'KeyL', 'Semicolon', 'KeyH', 'KeyN', 'Digit1', 'Digit3', 'Space']) expect(keyActionAllowed(actionOf(code), left), code).toBe(true);
   });
 
-  it('right hand in frame: pose, rest and lead keys are ignored; groove and transport keys work', () => {
-    for (const code of ['KeyJ', 'KeyK', 'KeyL', 'Semicolon', 'KeyH', 'Digit1', 'Digit5', 'Digit0']) expect(keyActionAllowed(actionOf(code), right), code).toBe(false);
+  it('right hand in frame: pose, rest and riff keys are ignored; groove and transport keys work', () => {
+    for (const code of ['KeyJ', 'KeyK', 'KeyL', 'Semicolon', 'KeyH', 'KeyN', 'Digit1', 'Digit2', 'Digit3']) expect(keyActionAllowed(actionOf(code), right), code).toBe(false);
     for (const code of ['KeyV', 'KeyG', 'KeyZ', 'KeyC', 'Space']) expect(keyActionAllowed(actionOf(code), right), code).toBe(true);
   });
 

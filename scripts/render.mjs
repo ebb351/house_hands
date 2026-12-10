@@ -6,7 +6,7 @@
 //   npm run render -- out.wav --bars 4 --solo bass,kick
 //   npm run render -- out.wav --set intensity=0.6 --set stabPad=1
 //   npm run render -- out.wav --patch chords=fmKeys --kit punch
-//   npm run render -- out.wav --melody        the lead plays a melody (leadMelody in render.ts)
+//   npm run render -- out.wav --riff          the riff plays (riffScript in render.ts: every density, short to long notes)
 //   npm run render -- out.wav --bass-harmonics 0   scale the bass upper layer (config bassHarmonics; 0 = phase 3 bass)
 //   npm run render -- out.wav --all           full mix + every channel soloed + sidechain check
 //   npm run render -- out.wav --compare       every patch / kit against its voice's default (level table)
@@ -35,7 +35,7 @@ const VALUE_FLAGS = /^--(bars|solo|set|seed|patch|kit|bass-harmonics|fill|fill-a
 const out = args.find((a, i) => !a.startsWith('--') && !args[i - 1]?.match(VALUE_FLAGS));
 if (!out) {
   console.error(
-    'usage: npm run render -- <out.wav> [--bars N] [--solo a,b] [--set key=value]... [--patch voice=id]... [--kit id] [--seed N] [--melody] [--fill index|name|random [--fill-at s,s]] [--all | --compare | --matrix | --fills]',
+    'usage: npm run render -- <out.wav> [--bars N] [--solo a,b] [--set key=value]... [--patch voice=id]... [--kit id] [--seed N] [--riff] [--fill index|name|random [--fill-at s,s]] [--all | --compare | --matrix | --fills]',
   );
   process.exit(1);
 }
@@ -59,7 +59,7 @@ const audio = await load('audio/index.ts');
 const bassHarmonics = opt('bass-harmonics', null);
 const config = bassHarmonics === null ? undefined : { ...audio.DEFAULT_AUDIO_CONFIG, bassHarmonics: Number(bassHarmonics) };
 const createContext = (c, l, sr) => new OfflineAudioContext(c, l, sr);
-const melody = args.includes('--melody') ? audio.leadMelody(bars) : undefined;
+const riff = args.includes('--riff') ? audio.riffScript(bars) : undefined;
 
 // Fills: which one (index into FILLS, or undefined = random pick) and where.
 const { FILLS } = await load('music/index.ts');
@@ -94,7 +94,7 @@ const row = (name, s, hp) =>
 
 async function render(name, extra = {}) {
   const t0 = performance.now();
-  const r = await audio.renderOffline({ bars, controls, seed, createContext, patches, kit, script: melody, config, ...fillExtra, ...extra });
+  const r = await audio.renderOffline({ bars, controls, seed, createContext, patches, kit, script: riff, config, ...fillExtra, ...extra });
   const ms = performance.now() - t0;
   console.log(row(name, r.stats, hp180(r)) + `  (${(ms / 1000).toFixed(1)} s, voices ${r.voicesStarted}, alive after ${r.voicesLeft})`);
   return r;
@@ -121,7 +121,7 @@ if (args.includes('--compare')) {
     { voice: 'chords', label: 'chords sp0', extra: { solo: ['chords'], controls: { ...controls, stabPad: 0 } } },
     { voice: 'chords', label: 'chords sp0.3', extra: { solo: ['chords'], controls: { ...controls, stabPad: 0.3 } } },
     { voice: 'chords', label: 'chords sp1', extra: { solo: ['chords'], controls: { ...controls, stabPad: 1 } } },
-    { voice: 'lead', label: 'lead melody', extra: { solo: ['lead'], script: audio.leadMelody(bars) } },
+    { voice: 'lead', label: 'lead riff', extra: { solo: ['lead'], script: audio.riffScript(bars) } },
   ];
   for (const v of voices) {
     let ref = null;
@@ -152,7 +152,7 @@ if (args.includes('--matrix')) {
     for (const b of audio.PATCHES.bass)
       for (const c of audio.PATCHES.chords)
         for (const l of audio.PATCHES.lead) {
-          const m = await measure({ controls: loud, kit: k.id, patches: { bass: b.id, chords: c.id, lead: l.id }, script: audio.leadMelody(bars) });
+          const m = await measure({ controls: loud, kit: k.id, patches: { bass: b.id, chords: c.id, lead: l.id }, script: audio.riffScript(bars) });
           n++;
           const name = `${k.id}/${b.id}/${c.id}/${l.id}`;
           if (m.peak > worst.peak) worst = { ...m, name };
@@ -163,7 +163,7 @@ if (args.includes('--matrix')) {
 }
 
 if (args.includes('--fills')) {
-  // Loud full mix (as --matrix), the lead playing, a fill on every odd bar; per kit: no fill against each fill.
+  // Loud full mix (as --matrix), the riff playing, a fill on every odd bar; per kit: no fill against each fill.
   // "window" = the fill bars plus the downbeat after each; "knee" = share of window samples in the master
   // soft clipper (|x| > clipKnee), i.e. how hard the limiter/clipper works there.
   const loud = { ...controls, intensity: 1, chordCutoff: 1, send: 0.8, stabPad: 0.3, colour: 3 };
@@ -194,7 +194,7 @@ if (args.includes('--fills')) {
   for (const k of audio.KITS) {
     let ref = null;
     for (const f of [null, ...FILLS.keys()]) {
-      const r = await audio.renderOffline({ bars: n, controls: loud, seed, createContext, kit: k.id, patches, config, script: audio.leadMelody(n), ...(f === null ? {} : { fillAtSteps: at, fillIndex: f }) });
+      const r = await audio.renderOffline({ bars: n, controls: loud, seed, createContext, kit: k.id, patches, config, script: audio.riffScript(n), ...(f === null ? {} : { fillAtSteps: at, fillIndex: f }) });
       const w = windowStats(r);
       ref ??= w;
       const name = f === null ? 'none' : FILLS[f].name;
@@ -217,8 +217,7 @@ if (args.includes('--all')) {
   const dir = dirname(out);
   const stem = basename(out, extname(out));
   for (const ch of audio.MIX_CHANNELS) {
-    const extraControls = ch === 'lead' ? { ...controls, leadOn: true } : controls;
-    const r = await render(ch, { solo: [ch], controls: extraControls });
+    const r = await render(ch, { solo: [ch], ...(ch === 'lead' ? { script: audio.riffScript(bars) } : {}) });
     await save(join(dir, `${stem}-${ch}.wav`), r);
   }
   // Sidechain: a held pad and the bass, soloed, around each kick.

@@ -41,7 +41,7 @@ export class InKeyChecker {
         expect(this.scale.has(mod12(h.note)), `held ${h.layer} ${h.note} not in key ${status.keyName} ${status.moodLabel} (bar ${status.bar})`).toBe(true);
       }
     }
-    // Chord tones of what is sounding, and the voicing / lead note on display, are in the scale too.
+    // Chord tones of what is sounding, and the voicing / riff note on display, are in the scale too.
     for (const pc of status.context.pcs) expect(this.scale.has(pc)).toBe(true);
     for (const n of status.voicing) expect(this.scale.has(mod12(n))).toBe(true);
     if (status.leadNote !== null) expect(this.scale.has(mod12(status.leadNote))).toBe(true);

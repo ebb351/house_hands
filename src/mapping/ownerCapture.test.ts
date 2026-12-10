@@ -91,7 +91,7 @@ describe('owner capture through the mapper', () => {
     for (const s of capture.steps.filter((x) => x.kind === 'chord')) {
       const xs = settled(of(s.id));
       expect(share(xs, (x) => x.controls.pose === stepMask(s)), s.id).toBeGreaterThanOrEqual(0.97);
-      // The thumb was never out in a chord hold, so the lead stays off.
+      // The thumb was never out in a chord hold, so the riff stays off.
       expect(share(xs, (x) => !x.controls.leadOn), s.id).toBe(1);
     }
   });

@@ -38,7 +38,6 @@ import { isAudible, type MixerState } from '../audio/mixer';
 import { defaultPatchSelection, findPatch } from '../audio/patches';
 import { DEFAULT_MUSIC_CONFIG } from '../music/config';
 import type { MusicControls } from '../music/controls';
-import { leadNotes } from '../music/lead';
 import { asMood, mod12 } from '../music/theory';
 import { STEPS_PER_BAR } from '../music/time';
 import type { SequencerStatus } from '../music/types';
@@ -492,7 +491,7 @@ export class LightModel {
       if (alpha > 0.002) {
         const pitch = lead.glideFrom === null ? lead.note : lead.note + (lead.glideFrom - lead.note) * Math.exp(-Math.max(0, time - lead.noteAt) / l.glideSec);
         const colour: Oklch = { l: l.lightness, c: l.chroma, h: positionHue(fifthsPosition(mod12(lead.note), key), cfg.palette) };
-        glows.push({ kind: 'spot', source: 'lead', colour, alpha, soft: 0, x: 1, y: leadY(pitch, key, mood, cfg), rx: l.radius, ry: l.radius });
+        glows.push({ kind: 'spot', source: 'lead', colour, alpha, soft: 0, x: 1, y: leadY(pitch, cfg), rx: l.radius, ry: l.radius });
       }
     }
 
@@ -569,11 +568,14 @@ export function voicingLift(voicing: readonly number[]): number {
   return clamp01((sum / voicing.length - v.centreLow) / (v.centreHigh - v.centreLow));
 }
 
-/** Height of the lead spot for a (possibly gliding, fractional) MIDI pitch: lowest lead note at yLow, highest at yHigh. */
-export function leadY(pitch: number, key: number, mood: number, cfg: LightConfig = DEFAULT_LIGHT_CONFIG): number {
-  const notes = leadNotes(key, asMood(mood));
-  const lo = notes[0] ?? DEFAULT_MUSIC_CONFIG.lead.lowNote;
-  const hi = notes[notes.length - 1] ?? DEFAULT_MUSIC_CONFIG.lead.highNote;
-  const t = hi > lo ? clamp01((pitch - lo) / (hi - lo)) : 0.5;
-  return lerp(cfg.lead.yLow, cfg.lead.yHigh, t);
+/**
+ * Height of the riff spot for a (possibly gliding, fractional) MIDI pitch: the
+ * riff's lowest floor (music config riff.floorLow) at yLow, an octave above
+ * its highest floor (the top of the motifs' usual contour) at yHigh, clamped.
+ */
+export function leadY(pitch: number, cfg: LightConfig = DEFAULT_LIGHT_CONFIG): number {
+  const r = DEFAULT_MUSIC_CONFIG.riff;
+  const lo = r.floorLow;
+  const hi = r.floorHigh + 12;
+  return lerp(cfg.lead.yLow, cfg.lead.yHigh, clamp01((pitch - lo) / (hi - lo)));
 }

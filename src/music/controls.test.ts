@@ -29,7 +29,7 @@ describe('controls', () => {
       pose: 99,
       voicingHeight: 0.42,
       stabPad: Number.NaN,
-      leadHeight: Infinity,
+      riffDensity: Infinity,
     });
     expect(c.key).toBe(11);
     expect(c.mood).toBe(3);
@@ -42,7 +42,9 @@ describe('controls', () => {
     expect(c.pose).toBe(15);
     expect(c.voicingHeight).toBe(0.42);
     expect(c.stabPad).toBe(DEFAULT_CONTROLS.stabPad);
-    expect(c.leadHeight).toBe(DEFAULT_CONTROLS.leadHeight);
+    expect(c.riffDensity).toBe(DEFAULT_CONTROLS.riffDensity);
+    expect(c.riffFollowsRoll).toBe(true);
+    expect(sanitizeControls({ riffFollowsRoll: false }).riffFollowsRoll).toBe(false);
     expect(sanitizeControls({ key: 14.4 }).key).toBe(2);
     expect(sanitizeControls({ bpm: 50 }).bpm).toBe(100);
   });

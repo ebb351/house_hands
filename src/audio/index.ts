@@ -8,7 +8,7 @@ export { BarQueue } from './barQueue';
 export type { QueuedPatch } from './barQueue';
 export { AudioGraph } from './graph';
 export type { GraphOptions, LevelReading, MeterReadings } from './graph';
-export { leadMelody, renderOffline, renderToWav } from './render';
+export { renderOffline, renderToWav, riffScript } from './render';
 export type { RenderOptions, RenderResult } from './render';
 export { encodeWav, wavBlob, bufferChannels } from './wav';
 export { computeStats, formatStats, highpassRmsDb, measureDucking } from './stats';

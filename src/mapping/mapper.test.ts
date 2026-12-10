@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FeatureFrame } from '../features/types';
-import { leadNotes } from '../music/lead';
-import { heightToIndex } from '../music/lead';
-import { DEFAULT_MUSIC_CONFIG } from '../music/config';
+import { riffDensityZone } from '../music/riff';
 import { Mapper } from './mapper';
 import { FakeEngine } from './testing/harness';
 import { makeFeatures, type HandSpec } from './testing/features';
@@ -113,46 +111,48 @@ describe('mapper: right hand rows', () => {
     expect(r.engine.controls.chordCutoff).toBe(cutoff);
   });
 
-  it('thumb out = lead on, height picks the note; voicing height holds while the thumb is out', () => {
+  it('thumb out = riff on; height drives the voicing and the riff density, thumb in or out', () => {
     const r = rig();
     r.tick(r.hands(null, { fingers: 'I', y: 0.55 }));
     expect(r.engine.controls.leadOn).toBe(false);
     expect(r.engine.controls.voicingHeight).toBeCloseTo(0.5);
-    const lead0 = r.engine.controls.leadHeight;
+    expect(riffDensityZone(r.engine.controls.riffDensity)).toBe(1);
     r.tick(r.hands(null, { fingers: 'TI', y: 0.25 }));
     expect(r.engine.controls.leadOn).toBe(true);
-    expect(r.engine.controls.leadHeight).toBe(1);
-    expect(r.engine.controls.voicingHeight).toBeCloseTo(0.5);
+    expect(r.engine.controls.voicingHeight).toBe(1);
+    expect(riffDensityZone(r.engine.controls.riffDensity)).toBe(2);
     r.tick(r.hands(null, { fingers: 'TI', y: 0.85 }));
-    expect(r.engine.controls.leadHeight).toBe(0);
-    expect(r.engine.controls.voicingHeight).toBeCloseTo(0.5);
-    // Thumb back in: lead off, its height holds, voicing follows the hand again.
+    expect(r.engine.controls.voicingHeight).toBe(0);
+    expect(riffDensityZone(r.engine.controls.riffDensity)).toBe(0);
+    // Thumb back in: riff off; height still moves both.
     r.tick(r.hands(null, { fingers: 'I', y: 0.4 }));
     expect(r.engine.controls.leadOn).toBe(false);
-    expect(r.engine.controls.leadHeight).toBe(0);
     expect(r.engine.controls.voicingHeight).toBeCloseTo(0.75);
-    expect(lead0).toBe(0.5);
+    expect(riffDensityZone(r.engine.controls.riffDensity)).toBe(2);
   });
 
-  it('the lead does not trill: y jitter at a note boundary never changes the note', () => {
-    const notes = leadNotes(5, 1);
-    const n = notes.length;
-    // A y right on the boundary between two lead notes.
-    const boundaryHeight = 5 / n;
-    const y = 0.85 - boundaryHeight * 0.6;
-    const r = rig();
-    let index: number | null = null;
-    const seen = new Set<number>();
-    for (let i = 0; i < 200; i++) {
-      const jitter = (i % 2 ? 1 : -1) * 0.012 + Math.sin(i) * 0.004;
-      r.tick(r.hands(null, { fingers: 'TI', y: y + jitter }));
-      index = heightToIndex(r.engine.controls.leadHeight, n, index, DEFAULT_MUSIC_CONFIG.lead.hysteresis);
-      if (i > 0) seen.add(index);
+  it('riff density: three height zones with hysteresis, so a hand on a boundary never flips it', () => {
+    // HEIGHT is y 0.25 (top) .. 0.85; zones of 0.2 in y. The sparse / medium boundary is at y 0.65.
+    for (const [boundary, below, above] of [[0.65, 0, 1], [0.45, 1, 2]] as const) {
+      const r = rig();
+      r.tick(r.hands(null, { fingers: 'TI', y: boundary + 0.03 }));
+      expect(riffDensityZone(r.engine.controls.riffDensity)).toBe(below);
+      const seen = new Set<number>();
+      for (let i = 0; i < 200; i++) {
+        const jitter = (i % 2 ? 1 : -1) * 0.03 + Math.sin(i) * 0.012;
+        r.tick(r.hands(null, { fingers: 'TI', y: boundary + jitter }));
+        seen.add(riffDensityZone(r.engine.controls.riffDensity));
+      }
+      expect(seen).toEqual(new Set([below]));
+      // A deliberate move past the boundary and the hysteresis (0.05 in y) does change it ...
+      r.tick(r.hands(null, { fingers: 'TI', y: boundary - 0.06 }));
+      expect(riffDensityZone(r.engine.controls.riffDensity)).toBe(above);
+      // ... and then the same jitter holds the new zone.
+      for (let i = 0; i < 50; i++) {
+        r.tick(r.hands(null, { fingers: 'TI', y: boundary + (i % 2 ? 1 : -1) * 0.03 }));
+        expect(riffDensityZone(r.engine.controls.riffDensity)).toBe(above);
+      }
     }
-    expect(seen.size).toBe(1);
-    // A deliberate move of one and a half notes' height (from the boundary) does change it.
-    r.tick(r.hands(null, { fingers: 'TI', y: y - (1.5 * 0.6) / n }));
-    expect(heightToIndex(r.engine.controls.leadHeight, n, index, DEFAULT_MUSIC_CONFIG.lead.hysteresis)).not.toBe(index);
   });
 });
 
@@ -183,6 +183,6 @@ describe('mapper: absent hands', () => {
     expect([...out.owned]).toContain('layers.hats');
     expect([...out.owned]).not.toContain('pose');
     const p = out.patch!;
-    expect(Object.keys(p).some((k) => ['pose', 'chordCutoff', 'send', 'stabPad', 'voicingHeight', 'leadOn', 'leadHeight'].includes(k))).toBe(false);
+    expect(Object.keys(p).some((k) => ['pose', 'chordCutoff', 'send', 'stabPad', 'voicingHeight', 'leadOn', 'riffDensity'].includes(k))).toBe(false);
   });
 });

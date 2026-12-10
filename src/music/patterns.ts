@@ -1,5 +1,5 @@
-// Pattern DATA for drums, bass and chord rhythms. Edit freely; patterns.test.ts
-// checks the format.
+// Pattern DATA for drums, bass, chord rhythms and the riff. Edit freely;
+// patterns.test.ts checks the format.
 //
 // Step strings are 16 characters, one per 16th step of the bar (step 0 = the
 // downbeat; the kick's beats are steps 0, 4, 8, 12):
@@ -234,4 +234,97 @@ export const FILLS: readonly DrumFill[] = [
     },
     mute: { kick: 8, clap: 8, hatClosed: 8, hatOpen: 8, perc: 8, shaker: 8, bass: 8 },
   },
+];
+
+/**
+ * Riff motifs: what the lead layer plays while the right thumb is out (see
+ * riff.ts). Each is a 2-bar shape; one is picked per phrase (seeded, never
+ * the same one twice in a row) and repeats through the phrase, so the riff
+ * is hypnotic rather than wandering.
+ *
+ * Per bar, 16 characters (step 0 = the downbeat):
+ * - notes: '.' rest, '0'..'7' = rung of the riff ladder (0 = its lowest note,
+ *   just above the chord voicing; the ladder is the chord tones plus the
+ *   mood's lead pentatonic, so a rung is a contour position, not a fixed
+ *   interval). A note on a beat (0, 4, 8, 12) snaps to the nearest chord tone.
+ * - vel: '1'..'9' = velocity d/9 (before config.riff.gain) where there is a note.
+ * - min: the density the note needs, where there is a note: '0' sparse (plays
+ *   at every density), '1' medium, '2' busy. Sparse and medium notes sit on
+ *   the 8th grid; busy adds the 16th syncopations. Like the drums' `min`,
+ *   more density only adds notes, so a density change mid-bar never jars.
+ * Shapes favour the off-beats and leave space (sparse is 2..4 notes a bar);
+ * bar 2 answers bar 1 with a small change rather than a new idea.
+ */
+export interface RiffMotif {
+  name: string;
+  notes: readonly [string, string];
+  vel: readonly [string, string];
+  min: readonly [string, string];
+}
+
+export const RIFF_MOTIFS: readonly RiffMotif[] = [
+  {
+    // Off-beat call, answered a step higher and walked back down.
+    name: 'hook',
+    notes: ['..3.2.34..2.013.', '..34..5.4.32..10'],
+    vel: ['..8.6.85..8.657.', '..85..8.6.75..75'],
+    min: ['..0.1.02..0.121.', '..02..0.1.02..12'],
+  },
+  {
+    // 3-3-2 (tresillo): sparse plays its 8th-grid notes, busy adds the 16ths that complete the pattern.
+    name: 'tresillo',
+    notes: ['0..2..1.0..2..13', '0..2..3.2.43..1.'],
+    vel: ['9..6..8.7..6..85', '9..6..8.6.76..8.'],
+    min: ['0..2..1.0..2..02', '0..2..0.1.12..0.'],
+  },
+  {
+    // One repeated note on the off-beats with a flick up at the end of the bar (dub pulse).
+    name: 'pulse',
+    notes: ['..2..22...2..25.', '..2..22...234.2.'],
+    vel: ['..8..47...8..47.', '..8..47...857.6.'],
+    min: ['..0..21...0..21.', '..0..21...021.0.'],
+  },
+  {
+    // Space first: bar 1 speaks only in its second half, bar 2 answers and settles low.
+    name: 'answer',
+    notes: ['2.......4.323.12', '..0.1..23.2..10.'],
+    vel: ['6.......8.756.85', '..7.6..58.6..57.'],
+    min: ['1.......0.021.02', '..0.1..20.1..20.'],
+  },
+  {
+    // A rolling 16th figure at busy; sparse keeps only its 8th-grid skeleton.
+    name: 'rolling',
+    notes: ['0213..21.32.0.23', '0213..21.3432.1.'],
+    vel: ['8465..84.57.7.85', '8465..84.5856.7.'],
+    min: ['0212..02.21.1.02', '0212..02.2021.0.'],
+  },
+  {
+    // Falls from the top of the ladder to the bottom over the two bars.
+    name: 'fall',
+    notes: ['5..4..3.2..10.2.', '..4.32..1.0..12.'],
+    vel: ['9..5..7.8..56.7.', '..8.64..6.7..57.'],
+    min: ['0..2..1.0..21.0.', '..0.12..1.0..20.'],
+  },
+];
+
+/**
+ * Riff note length, and how much of the density is kept, along stab <-> pad
+ * when the riff follows the roll (index = bucket of stabPad, as for
+ * CHORD_RHYTHMS): tight plucks at the stab end, longer and fewer notes at the
+ * pad end. gate: note length in 16th steps (a note ends earlier at the bar
+ * line or when the next riff note starts). thin: density levels dropped
+ * (busy plays as medium, medium as sparse), so long notes are not crowded.
+ */
+export interface RiffArticulation {
+  name: string;
+  gate: number;
+  thin: number;
+}
+
+export const RIFF_ARTICULATIONS: readonly RiffArticulation[] = [
+  { name: 'pluck', gate: 0.5, thin: 0 },
+  { name: 'short', gate: 1, thin: 0 },
+  { name: 'medium', gate: 2, thin: 0 },
+  { name: 'long', gate: 3, thin: 1 },
+  { name: 'held', gate: 6, thin: 1 },
 ];

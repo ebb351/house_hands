@@ -6,7 +6,7 @@
 // pending list; advance(now) applies every event whose time has come, in
 // order, to a small "sounding state": the latest hit per drum sound, the
 // recent percussion hits, the bass note, the chord notes (stabs with their
-// length, held pads until their noteOff), and the lead note with its glide.
+// length, held pads until their noteOff), and the riff note with its glide.
 // Nothing is applied early, so the light never runs ahead of the sound.
 
 import type { ScheduledEventRecord } from '../audio/engine';
