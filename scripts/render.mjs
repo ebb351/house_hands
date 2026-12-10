@@ -16,6 +16,10 @@
 //                                             that have a bar after them (so use --bars 5 or more)
 //   npm run render -- out.wav --fill 1 --fill-at 56,120   ... triggered before these absolute steps instead
 //   npm run render -- out.wav --fills         loud full mix, no fill vs each fill, every kit (level table)
+//   npm run render -- out.wav --entry         chords entering from rest (fist, then a pose formed early or
+//                                             one step before the bar line), low and default cutoff, every
+//                                             chord patch: onset level, rise time and brightness (table);
+//                                             add --save to write each case's WAV next to out.wav
 //
 // Every row also prints "hp180": the RMS after a 2nd-order high-pass at
 // 180 Hz, a stand-in for what laptop speakers can play.
@@ -202,6 +206,115 @@ if (args.includes('--fills')) {
         `${k.id.padEnd(8)}${name.padEnd(12)}${fmt(r.stats.peakDb)} ${String(r.stats.clipped).padStart(5)} ${fmt(r.stats.rmsDb)}  ${fmt(w.peak)}  ${(w.knee * 100).toFixed(2).padStart(6)} ${((w.knee - ref.knee) * 100).toFixed(2).padStart(6)}`,
       );
     }
+  }
+  process.exit(0);
+}
+
+if (args.includes('--entry')) {
+  // Chords soloed (with their reverb / delay), resting for two bars; the pose is formed in bar 1 at step
+  // `at` (early: step 18; late: step 31, one step before the bar line) and the chords enter in bar 2. T is
+  // the bar's first chord hit (the bar line, or step 3 of it for the 'stabs' rhythm) as heard: the master
+  // chain's latency (limiter lookahead, oversampling) is measured and added. "ref" is the same hit two bars
+  // later, when the chords have been playing steadily. Levels: RMS of both channels, dB.
+  //   pre      RMS over the 250 ms before T relative to ref's 500 ms (the swell, if any)
+  //   pk50     peak in the first 50 ms after T, relative to ref's
+  //   r50 r500 RMS of T..T+50 ms and T+50..T+500 ms, relative to the same windows at ref
+  //   rise     time from T until the 10 ms RMS first comes within 3 dB of its maximum in T..T+1 s
+  //   first10  RMS of the first 10 ms of chord sound (swell or hit) relative to ref's 500 ms: how hard it comes in
+  //   cent20   spectral centroid of the first 20 ms after T, Hz
+  //   hf20     share of that energy above 1 kHz, dB (the bright transient of a filter envelope)
+  const stats = await load('audio/stats.ts');
+  const music = await load('music/index.ts');
+  const sr = 48000;
+  const win = Math.round(0.01 * sr);
+  const cases = [];
+  for (const chordPatch of audio.PATCHES.chords.map((p) => p.id))
+    for (const [cutName, cutoff] of [['low', 0.1], ['default', 0.6]])
+      for (const [whenName, at] of [['early', 18], ['late', 31]]) cases.push({ chordPatch, cutName, cutoff, whenName, at });
+  const stabPad = Number(sets.find((s) => s.startsWith('stabPad='))?.split('=')[1] ?? 0.5);
+  const rhythm = music.CHORD_RHYTHMS[music.bucket(stabPad, music.CHORD_RHYTHMS.length)];
+  const T = 32 + rhythm.bars[2 % rhythm.bars.length][0][0];
+  const entryRender = (k) =>
+    audio.renderOffline({
+      bars: 6,
+      controls: { ...controls, pose: 0, stabPad, chordCutoff: k.cutoff },
+      script: [{ step: k.at, patch: { pose: 1 } }],
+      seed,
+      createContext,
+      sampleRate: sr,
+      solo: ['chords'],
+      patches: { ...patches, chords: k.chordPatch },
+      config,
+    });
+  // Latency: the first sound of a render whose only chord sound starts on the bar line.
+  const probe = await entryRender({ chordPatch: audio.PATCHES.chords[0].id, cutoff: 0.6, at: 31 });
+  const probeCh = audio.bufferChannels(probe.buffer)[0];
+  const scheduled = Math.round((probe.startSec + T * (60 / probe.controls.bpm / 4)) * sr);
+  let lat = 0;
+  while (scheduled + lat < probeCh.length && Math.abs(probeCh[scheduled + lat]) < 1e-6) lat++;
+  console.log(`stabPad ${stabPad} (${rhythm.name}); T = step ${T} + ${((lat / sr) * 1000).toFixed(1)} ms output latency; levels in dB`);
+  console.log(`${'patch'.padEnd(10)}${'cutoff'.padEnd(9)}${'pose'.padEnd(7)}${'pre'.padStart(7)}${'pk50'.padStart(7)}${'r50'.padStart(7)}${'r500'.padStart(7)}${'rise ms'.padStart(9)}${'first10'.padStart(8)}${'cent20'.padStart(8)}${'hf20'.padStart(7)}`);
+  const db = (x) => (x > 0 ? 20 * Math.log10(x) : -Infinity);
+  for (const k of cases) {
+    const r = await entryRender(k);
+    const chans = audio.bufferChannels(r.buffer);
+    const spStep = 60 / r.controls.bpm / 4;
+    const tAt = (step) => Math.round((r.startSec + step * spStep) * sr) + lat;
+    const rms = (a, b) => {
+      let s = 0;
+      for (const ch of chans) for (let i = a; i < b; i++) s += ch[i] * ch[i];
+      return Math.sqrt(s / (chans.length * Math.max(1, b - a)));
+    };
+    const peak = (a, b) => {
+      let p = 0;
+      for (const ch of chans) for (let i = a; i < b; i++) p = Math.max(p, Math.abs(ch[i]));
+      return p;
+    };
+    // Spectrum of the first `sec` after sample a (Hann window, zero padded): centroid (Hz) and the share of
+    // energy above 1 kHz (dB): the bright transient of a filter envelope shows in the first 20 ms.
+    const spectrum = (a, sec) => {
+      const n = 4096;
+      const re = new Float64Array(n);
+      const im = new Float64Array(n);
+      const len = Math.round(sec * sr);
+      for (let i = 0; i < len; i++) re[i] = ((chans[0][a + i] + chans[1][a + i]) / 2) * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (len - 1)));
+      stats.fft(re, im);
+      let num = 0;
+      let den = 0;
+      let hi = 0;
+      for (let i = 1; i < n / 2; i++) {
+        const m = re[i] * re[i] + im[i] * im[i];
+        const hz = (i * sr) / n;
+        num += m * hz;
+        den += m;
+        if (hz >= 1000) hi += m;
+      }
+      return { centroid: den > 0 ? num / den : 0, hiDb: den > 0 ? db(Math.sqrt(hi / den)) : -Infinity };
+    };
+    const t0 = tAt(T);
+    const ref = tAt(T + 32);
+    const ms = (x) => Math.round(x * sr / 1000);
+    const env = [];
+    for (let a = tAt(k.at) - win * 5; a + win <= t0 + sr; a += win) env.push({ a, v: db(rms(a, a + win)) });
+    const after = env.filter((e) => e.a >= t0);
+    const max = Math.max(...after.map((e) => e.v));
+    const rise = (after.find((e) => e.v >= max - 3).a - t0) / sr * 1000;
+    let first = tAt(k.at);
+    while (first < chans[0].length && Math.abs(chans[0][first]) < 1e-4 && Math.abs(chans[1][first]) < 1e-4) first++;
+    const first10 = db(rms(first, first + win)) - db(rms(ref, ref + ms(500)));
+    const refPk = peak(ref, ref + ms(50));
+    const sp = spectrum(t0, 0.02);
+    const pre = rms(t0 - ms(250), t0);
+    const row = [
+      pre > 1e-6 ? db(pre) - db(rms(ref, ref + ms(500))) : -Infinity,
+      db(peak(t0, t0 + ms(50))) - db(refPk),
+      db(rms(t0, t0 + ms(50))) - db(rms(ref, ref + ms(50))),
+      db(rms(t0 + ms(50), t0 + ms(500))) - db(rms(ref + ms(50), ref + ms(500))),
+    ];
+    console.log(
+      `${k.chordPatch.padEnd(10)}${k.cutName.padEnd(9)}${k.whenName.padEnd(7)}${row.map(fmt).join(' ')}${rise.toFixed(0).padStart(9)}${fmt(first10)}${sp.centroid.toFixed(0).padStart(8)} ${fmt(sp.hiDb)}`,
+    );
+    if (args.includes('--save')) await save(join(dirname(out), `${basename(out, extname(out))}-${k.chordPatch}-${k.cutName}-${k.whenName}.wav`), r);
   }
   process.exit(0);
 }
