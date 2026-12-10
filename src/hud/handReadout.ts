@@ -160,7 +160,10 @@ export function hudReadout(slot: Slot, hand: HandStatus | null, c: MusicControls
       ],
     };
   }
+  // The riff row is the density the hand's height sets (on the gauge too) while the thumb is out; no note: the
+  // value column has 9 characters next to a gauge, and the riff picks its own notes.
   const zones = RIFF_DENSITY_LABELS.length;
+  const density = riffDensityZone(c.riffDensity);
   return {
     slot,
     hand: 'R',
@@ -173,7 +176,7 @@ export function hudReadout(slot: Slot, hand: HandStatus | null, c: MusicControls
       { label: 'CUTOFF', value: formatHz(chordCutoffHz(c.chordCutoff, DEFAULT_AUDIO_CONFIG.chordCutoff)).toUpperCase(), gauge: { value: unit(c.chordCutoff) } },
       { label: 'RHYTHM', value: (CHORD_RHYTHMS[bucket(c.stabPad, CHORD_RHYTHMS.length)]?.name ?? '').toUpperCase(), gauge: { value: unit(c.stabPad) } },
       { label: 'SEND', value: pct(c.send), gauge: { value: unit(c.send) } },
-      { label: 'RIFF', value: riffLabel(c, status).toUpperCase(), gauge: { value: (riffDensityZone(c.riffDensity) + 0.5) / zones, cells: zones }, lit: c.leadOn },
+      { label: 'RIFF', value: c.leadOn ? (RIFF_DENSITY_LABELS[density] ?? '').toUpperCase() : 'OFF', gauge: { value: (density + 0.5) / zones, cells: zones }, lit: c.leadOn },
     ],
   };
 }
